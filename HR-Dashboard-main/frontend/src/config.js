@@ -83,6 +83,22 @@ export const DEPARTMENTS = [
   'TOOL ROOM', 'WAREHOUSE', { value: 'Water Meter', label: 'WATER METER' },
 ];
 
+export const IRRIGATION_DIRECT_MANPOWER_DEPARTMENTS = [
+  'Assembly', 'Moulding', 'PVC Tube (Extrusion)', 'Sand Media Filter',
+];
+
+export const IRRIGATION_INDIRECT_MANPOWER_DEPARTMENTS = [
+  'Tool Room', 'Staff', 'Operation/Production', 'QA office worker / Lab worker/PMG',
+  'Store', 'Dispatch', 'Export', 'Warehouse', 'Maintenance', 'Lift Operator',
+  'Civil', 'NPD', 'Project', 'Sales & Logistic', 'Purchase', 'Account',
+  'Housekeeping', 'Pantry', 'Admin', 'Driver', 'Gardner', 'Canteen',
+  'Naps Supervisor', 'Security',
+];
+const IRRIGATION_MANPOWER_DEPARTMENTS = [
+  ...IRRIGATION_DIRECT_MANPOWER_DEPARTMENTS,
+  ...IRRIGATION_INDIRECT_MANPOWER_DEPARTMENTS,
+];
+
 // Master Designation list — used for the Designation dropdown (User Management).
 export const DESIGNATIONS = [
   'A.G.M', 'AREA MANAGER', 'Area Manager (Lanscape & Automation)', 'ASSISTANT',
@@ -150,7 +166,12 @@ export const MODULES = [
     { name: 'month', label: 'Month', type: 'month' },
   { name: 'entryDate', label: 'Specific Day', type: 'date' },
       { name: 'location', label: 'Location', type: 'text' },
-    { name: 'department', label: 'Department', type: 'select', options: DEPARTMENTS },
+    {
+      name: 'department', label: 'Department', type: 'select',
+      optionsFor: (values) => values.company === 'Automat Irrigation'
+        ? IRRIGATION_MANPOWER_DEPARTMENTS
+        : DEPARTMENTS,
+    },
     { name: 'plannedDirectCount', label: 'Planned Direct', type: 'number' },
     { name: 'plannedIndirectCount', label: 'Planned Indirect', type: 'number' },
     { name: 'directCount', label: 'Actual Direct', type: 'number' },
@@ -196,16 +217,16 @@ export const MODULES = [
     { title: 'Recovery & Outstanding', fields: ['unit', 'recoveredFY2526', 'takenFY2526', 'takenFY2425', 'outstandingTillJul26'] },
   ], fields: [
         { name: 'unit', label: 'Unit', type: 'select', options: ['Site 4', 'Irrigation', 'Smith', 'Corporate'] },
-    { name: 'budgetPersonal', label: 'Budget FY26-27 – Personal (₹ Lac)', type: 'number', currency: true },
-    { name: 'budgetHome', label: 'Budget FY26-27 – Home (₹ Lac)', type: 'number', currency: true },
-    { name: 'availablePersonal', label: 'Available Corpus Till Aug-26 – Personal (₹ Lac)', type: 'number', currency: true },
-    { name: 'availableHome', label: 'Available Corpus Till Aug-26 – Home (₹ Lac)', type: 'number', currency: true },
-    { name: 'takenPersonal', label: 'Loan Taken Till Aug-26 – Personal (₹ Lac)', type: 'number', currency: true },
-    { name: 'takenHome', label: 'Loan Taken Till Aug-26 – Home (₹ Lac)', type: 'number', currency: true },
-    { name: 'recoveredFY2526', label: 'Amount Recovered FY25-26 (₹ Lac)', type: 'number', currency: true },
-    { name: 'takenFY2526', label: 'Loan Taken FY25-26 (₹ Lac)', type: 'number', currency: true },
-    { name: 'takenFY2425', label: 'Loan Taken FY24-25 (₹ Lac)', type: 'number', currency: true },
-    { name: 'outstandingTillJul26', label: 'Total Outstanding Till Jul-26 (₹ Lac)', type: 'number', currency: true },
+    { name: 'budgetPersonal', label: 'Budget FY26-27 – Personal (₹ Lac)', type: 'number', currency: true, unit: 'lakh' },
+    { name: 'budgetHome', label: 'Budget FY26-27 – Home (₹ Lac)', type: 'number', currency: true, unit: 'lakh' },
+    { name: 'availablePersonal', label: 'Available Corpus Till Aug-26 – Personal (₹ Lac)', type: 'number', currency: true, unit: 'lakh' },
+    { name: 'availableHome', label: 'Available Corpus Till Aug-26 – Home (₹ Lac)', type: 'number', currency: true, unit: 'lakh' },
+    { name: 'takenPersonal', label: 'Loan Taken Till Aug-26 – Personal (₹ Lac)', type: 'number', currency: true, unit: 'lakh' },
+    { name: 'takenHome', label: 'Loan Taken Till Aug-26 – Home (₹ Lac)', type: 'number', currency: true, unit: 'lakh' },
+    { name: 'recoveredFY2526', label: 'Amount Recovered FY25-26 (₹ Lac)', type: 'number', currency: true, unit: 'lakh' },
+    { name: 'takenFY2526', label: 'Loan Taken FY25-26 (₹ Lac)', type: 'number', currency: true, unit: 'lakh' },
+    { name: 'takenFY2425', label: 'Loan Taken FY24-25 (₹ Lac)', type: 'number', currency: true, unit: 'lakh' },
+    { name: 'outstandingTillJul26', label: 'Total Outstanding Till Jul-26 (₹ Lac)', type: 'number', currency: true, unit: 'lakh' },
   ]},
   
     {
@@ -481,12 +502,23 @@ export const DAILY_MANPOWER_CONFIG = {
   ],
   fields: [
     { name: 'date', label: 'Date', type: 'date' },
-    { name: 'departmentType', label: 'Department Type', type: 'select', options: ['Production', 'Non-Production'] },
+    {
+      name: 'departmentType', label: 'Department Type', type: 'select',
+      optionsFor: (values) => values.company === 'Automat Irrigation'
+        ? ['Direct Manpower', 'IN-Direct Manpower']
+        : ['Production', 'Non-Production'],
+    },
     {
       name: 'departmentProduction',
       label: 'Department',
       type: 'select',
-      optionsFor: (values) => getDailyManpowerDepartments(values.company, values.departmentType),
+      optionsFor: (values) => values.company === 'Automat Irrigation'
+        ? values.departmentType === 'Direct Manpower'
+          ? IRRIGATION_DIRECT_MANPOWER_DEPARTMENTS
+          : values.departmentType === 'IN-Direct Manpower'
+            ? IRRIGATION_INDIRECT_MANPOWER_DEPARTMENTS
+            : [...IRRIGATION_DIRECT_MANPOWER_DEPARTMENTS, ...IRRIGATION_INDIRECT_MANPOWER_DEPARTMENTS]
+        : getDailyManpowerDepartments(values.company, values.departmentType),
       resetOnChange: ['departmentType'],
     },
     { name: 'fixedManpower', label: 'Fix Manpower', type: 'number' },

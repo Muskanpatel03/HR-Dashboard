@@ -107,11 +107,13 @@ export default function RecordForm({ config, values, setValues, onCancel, onSubm
                   </>
                 ) : (
                   <input
-                    type={f.type === 'number' ? 'number' : f.type === 'date' ? 'date' : f.type === 'password' ? 'password' : 'text'}
+                    type={f.type === 'number' ? 'text' : f.type === 'date' ? 'date' : f.type === 'password' ? 'password' : 'text'}
+                    inputMode={f.type === 'number' ? 'decimal' : undefined}
                     step={f.step}
                     required={f.type === 'password' && !isEdit}
                     value={values[f.name] ?? ''}
                     onChange={(e) => set(f.name, e.target.value)}
+                    placeholder={f.type === 'number' ? (f.currency ? 'e.g. 1.2 lakh or 120000' : 'Up to 2 decimal places') : undefined}
                     autoComplete={f.type === 'password' ? 'new-password' : 'off'}
                     className="record-entry-control w-full mt-1 px-2.5 py-1.5 text-sm rounded"
                     style={{ border: `1px solid ${C.line}` }}

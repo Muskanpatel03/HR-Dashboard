@@ -49,6 +49,8 @@ import {
   CHARTS,
   COMPANY_OPTIONS,
   DAILY_MANPOWER_CONFIG,
+  IRRIGATION_DIRECT_MANPOWER_DEPARTMENTS,
+  IRRIGATION_INDIRECT_MANPOWER_DEPARTMENTS,
   apiModuleKey,
   fmtMoney,
 } from "../config";
@@ -947,7 +949,7 @@ const uploadDoc = async (record, file) => {
       ...(config.key === "recruitment" ? { numberOfPositions: 1 } : {}),
       ...(companyId && companyId !== 'all' ? { company: companyId } : {}),
       ...(config.key === "dailyManpower" && selectedDate ? { date: selectedDate } : {}),
-      ...(config.key === "dailyManpower" ? { departmentType: 'Production' } : {}),
+      ...(config.key === "dailyManpower" ? { departmentType: companyId === 'Automat Irrigation' ? 'Direct Manpower' : 'Production' } : {}),
   });
 
   const openNew = () => {
@@ -1315,9 +1317,17 @@ const uploadDoc = async (record, file) => {
 
   const visibleFields = config.fields
     .filter((field) => field.type !== "password")
-    .map((field) => loanHeadingLabels[field.name]
-      ? { ...field, label: loanHeadingLabels[field.name] }
-      : field);
+    .map((field) => {
+      if (config.key === 'manpower' && companyId === 'Automat Irrigation' && field.name === 'department') {
+        return { ...field, label: 'DEPARTMENT (Direct & IN- Direct Manpower)' };
+      }
+      if (config.key === 'dailyManpower' && companyId === 'Automat Irrigation' && field.name === 'departmentProduction') {
+        return { ...field, label: 'DEPARTMENT (Direct & IN- Direct Manpower)' };
+      }
+      return loanHeadingLabels[field.name]
+        ? { ...field, label: loanHeadingLabels[field.name] }
+        : field;
+    });
 
   const computedFields =
     COMPUTED[config.key] || [];
@@ -1349,7 +1359,14 @@ const uploadDoc = async (record, file) => {
       ];
     }
 
-    const companyGroups = config.key === 'dailyManpower' && (!companyId || companyId === 'all')
+    const irrigationGroups = config.key === 'dailyManpower' && companyId === 'Automat Irrigation'
+      ? config.columnGroups.map((group, index) => ({
+          ...group,
+          title: index === 0 ? 'Direct Manpower' : 'IN-Direct Manpower',
+          filterValue: index === 0 ? 'Direct Manpower' : 'IN-Direct Manpower',
+        }))
+      : null;
+    const companyGroups = irrigationGroups || (config.key === 'dailyManpower' && (!companyId || companyId === 'all')
       ? config.columnGroups.flatMap((group) => [
           { ...group, title: `${group.title} - Other companies`, companyFilter: 'nonSmith' },
           { ...group, title: `${group.title} - Smith`, companyFilter: 'Smith' },
@@ -1357,7 +1374,7 @@ const uploadDoc = async (record, file) => {
       : config.columnGroups.map((group) => ({
           ...group,
           ...(config.key === 'dailyManpower' && companyId === 'Smith' ? { companyFilter: 'Smith' } : {}),
-        }));
+        })));
 
     return companyGroups.map(
       (group) => ({
@@ -1815,13 +1832,28 @@ const uploadDoc = async (record, file) => {
                   if (group.companyFilter === 'nonSmith' && record.company === 'Smith') return false;
                   const value = record[group.filterField];
                   if (value) return value === group.filterValue;
-                  const departments = group.filterValue === 'Production'
+                  const departments = groupCompany === 'Automat Irrigation'
+                    ? DAILY_MANPOWER_CONFIG.fields.find((field) => field.name === 'departmentProduction').optionsFor({ company: groupCompany, departmentType: group.filterValue })
+                    : group.filterValue === 'Production'
                     ? DAILY_MANPOWER_CONFIG.fields.find((field) => field.name === 'departmentProduction').optionsFor({ company: groupCompany, departmentType: 'Production' })
                     : DAILY_MANPOWER_CONFIG.fields.find((field) => field.name === 'departmentProduction').optionsFor({ company: groupCompany, departmentType: 'Non-Production' });
                   return departments.includes(record.departmentProduction);
                 })
               : displayRows;
-            const rowsToRender = config.key === "dailyManpower"
+            const rowsToRender = config.key === 'manpower' && companyId === 'Automat Irrigation'
+              ? [
+                  { id: 'irrigation-direct-heading', __section: true, section: 'Direct Manpower' },
+                  ...IRRIGATION_DIRECT_MANPOWER_DEPARTMENTS.flatMap((department, index) => {
+                    const matching = groupRows.filter((row) => row.department === department);
+                    return matching.length ? matching : [{ id: `irrigation-direct-${index}`, department, __preset: true }];
+                  }),
+                  { id: 'irrigation-indirect-heading', __section: true, section: 'IN-Direct Manpower' },
+                  ...IRRIGATION_INDIRECT_MANPOWER_DEPARTMENTS.flatMap((department, index) => {
+                    const matching = groupRows.filter((row) => row.department === department);
+                    return matching.length ? matching : [{ id: `irrigation-indirect-${index}`, department, __preset: true }];
+                  }),
+                ]
+              : config.key === "dailyManpower"
               ? DAILY_MANPOWER_CONFIG.fields
                   .find((field) => field.name === "departmentProduction")
                   .optionsFor({ company: groupCompany, departmentType: group.filterValue })
@@ -1832,7 +1864,7 @@ const uploadDoc = async (record, file) => {
               : groupRows;
               const showActions = canEditRows || (canDelete && (!periodField || period === "Monthly"));
             const selectableIds = rowsToRender
-              .filter((row) => !row.__preset)
+              .filter((row) => !row.__preset && !row.__section)
               .map((row) => row.id);
             const allSelected =
               selectableIds.length > 0 &&
@@ -2047,7 +2079,11 @@ const uploadDoc = async (record, file) => {
 
                     {!loading &&
                       rowsToRender.map(
-                        (record, rowIndex) => (
+                        (record, rowIndex) => record.__section ? (
+                          <tr key={record.id} style={{ background: C.paper, fontWeight: 600 }}>
+                            <td colSpan={groupColSpan} className="px-3 py-2" style={{ color: C.ink }}>{record.section}</td>
+                          </tr>
+                        ) : (
                           <tr
                             key={
                               record.id
@@ -2281,7 +2317,7 @@ const removeTitle = "Remove PDF";
                                         : weightedAvg(groupRows, field).toLocaleString("en-IN", { maximumFractionDigits: 2 })
                                       : field.currency
                                         ? fmtMoney(groupRows.reduce((sum, record) => sum + (Number(record[field.name]) || 0), 0))
-                                        : groupRows.reduce((sum, record) => sum + (Number(record[field.name]) || 0), 0).toLocaleString("en-IN")
+                                        : groupRows.reduce((sum, record) => sum + (Number(record[field.name]) || 0), 0).toLocaleString("en-IN", { maximumFractionDigits: 2 })
                                     : ""}
                               </td>
                               {showComputed && groupComputedFields.filter(() => computedAfterField === field.name).map((computed) => (

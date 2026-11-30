@@ -560,13 +560,14 @@ export default function OperationMatrix({ industry, label = industry, editable, 
                         : <span className="operation-matrix-number" title="Linked from this company’s dashboard data">{isCurrencyParticular(row) ? fmtMoney(value) : value.toLocaleString('en-IN', { maximumFractionDigits: 2 })}</span>;
                     })() : editable ? (
                       <input
-                        type="number"
-                        step="any"
+                        type="text"
+                        inputMode="decimal"
                         value={row.values?.[column.key] ?? ''}
                         disabled={saving}
                         onChange={(event) => updateRow(row.id, {
                           values: { ...row.values, [column.key]: event.target.value },
                         })}
+                        placeholder="Number or amount (e.g. 1.2 lakh)"
                         aria-label={`${row.particular || 'Particular'} ${column.label}`}
                       />
                     ) : (

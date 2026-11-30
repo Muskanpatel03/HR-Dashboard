@@ -2,6 +2,7 @@ const express = require('express');
 const { pool } = require('../db');
 const { authenticate } = require('../middleware/auth');
 const { canView, canCreate, canEdit, canDelete, canAccessCompany } = require('../config/roles');
+const { parseNumericInput } = require('../numeric');
 
 const router = express.Router();
 router.use(authenticate);
@@ -99,7 +100,8 @@ router.get('/', async (req, res) => {
 });
 
 router.put('/', async (req, res) => {
-  const { industry, data } = req.body || {};
+  const { industry, data: incomingData } = req.body || {};
+  let data = incomingData;
   if (!INDUSTRIES.includes(industry) || !validMatrix(data)) {
     return res.status(400).json({ error: 'Invalid Operation Matrix data' });
   }
@@ -117,6 +119,28 @@ router.put('/', async (req, res) => {
     const currentData = current.rows[0]?.data || { fiscalYearEnd: data.fiscalYearEnd, reportMonth: data.reportMonth, particulars: [] };
     const currentRows = currentData.particulars || [];
     const currentRowsById = new Map(currentRows.map((row) => [row.id, row]));
+    let hasInvalidNumber = false;
+    data = {
+      ...data,
+      particulars: data.particulars.map((row) => {
+        const previousValues = currentRowsById.get(row.id)?.values || {};
+        const values = Object.fromEntries(Object.entries(row.values || {}).map(([key, value]) => {
+          const unchanged = Object.prototype.hasOwnProperty.call(previousValues, key) &&
+            String(previousValues[key] ?? '') === String(value ?? '');
+          if (unchanged) return [key, previousValues[key]];
+          if (value === '' || value === null || value === undefined) return [key, ''];
+          const unit = String(row.particular || '').trim().toLowerCase() === 'loan summary' ? 'lakh' : undefined;
+          const normalized = parseNumericInput(value, unit);
+          if (normalized === null) hasInvalidNumber = true;
+          return [key, normalized === null ? value : normalized];
+        }));
+        return { ...row, values };
+      }),
+    };
+    if (!validMatrix(data) || hasInvalidNumber) {
+      await client.query('ROLLBACK');
+      return res.status(400).json({ error: 'Enter valid numbers in the Operation Matrix.' });
+    }
     const nextRowsById = new Map(data.particulars.map((row) => [row.id, row]));
     const hasAddedRows = data.particulars.some((row) => !currentRowsById.has(row.id));
     const hasUpdatedRows = currentRows.some((row) => {

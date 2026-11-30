@@ -5,6 +5,7 @@ const express = require('express');
 const bcrypt = require('bcryptjs');
 const { pool } = require('../db');
 const { MODULES } = require('../config/modules');
+const { parseNumericInput } = require('../numeric');
 const {
   canView,
   canCreate,
@@ -65,40 +66,25 @@ function canManageRecordCompany(user, company) {
     canReadCompany(user, company);
 }
 
-function normalizeValue(val, type) {
+function normalizeValue(val, type, unit) {
   if (val === undefined || val === null || val === '') return null;
   if (type === 'jsonb') return JSON.stringify(Array.isArray(val) ? val : []);
   if (type === 'number' || type === 'decimal') {
-    const n = Number(val);
-    return Number.isFinite(n) ? n : null;
+    return parseNumericInput(val, unit);
   }
   return val;
 }
 
-function decimalValueError(val) {
-  if (val === undefined || val === null || val === '') return null;
-  const text = String(val).trim();
-  const match = text.match(/^([+-]?)(\d+)(?:\.(\d+))?$/);
-  if (!match) return 'Must be a valid number with up to 2 decimal places.';
-  const [, , integerPart, fractionPart = ''] = match;
-  if (fractionPart.length > 2 && /[1-9]/.test(fractionPart.slice(2))) {
-    return 'Must be a valid number with up to 2 decimal places.';
-  }
-  if (Number(text) > 99999999.99 || Number(text) < -99999999.99) {
-    return 'Must be between -99999999.99 and 99999999.99.';
-  }
-  if (integerPart.replace(/^0+/, '').length > 8) {
-    return 'Must be between -99999999.99 and 99999999.99.';
-  }
-  return null;
-}
-
 function decimalFieldError(moduleKey, conf, body) {
-  if (moduleKey !== 'attendance') return null;
   for (const column of conf.columns) {
-    if (column.type !== 'decimal') continue;
-    const error = decimalValueError(body[column.js]);
-    if (error) return `${column.js}: ${error}`;
+    if (!['number', 'decimal'].includes(column.type)) continue;
+    const value = body[column.js];
+    if (value === undefined || value === null || value === '') continue;
+    const normalized = parseNumericInput(value, column.unit);
+    if (normalized === null) return `${column.js}: Enter a valid number (for example, 120000 or 1.2 lakh).`;
+    if (moduleKey === 'attendance' && column.type === 'decimal' && Math.abs(normalized) > 99999999.99) {
+      return `${column.js}: Must be between -99999999.99 and 99999999.99.`;
+    }
   }
   return null;
 }
@@ -269,7 +255,7 @@ router.post('/:module/import-batch', async (req, res) => {
         failures.push({ index, message: 'Not permitted to access this company' });
         continue;
       }
-      const values = columns.map((column) => normalizeValue(body[column.js], column.type));
+      const values = columns.map((column) => normalizeValue(body[column.js], column.type, column.unit));
       const placeholders = values.map((_, i) => `$${i + 1}`).join(', ');
       await client.query(`SAVEPOINT import_row`);
       try {
@@ -349,7 +335,7 @@ router.post('/:module', async (req, res) => {
   try {
     const columns = columnsFor(moduleKey, conf);
     const dbCols = columns.map((c) => c.db);
-    const values = columns.map((c) => normalizeValue(body[c.js], c.type));
+    const values = columns.map((c) => normalizeValue(body[c.js], c.type, c.unit));
     let insertCols = [...dbCols];
     let insertVals = [...values];
 
@@ -425,18 +411,8 @@ router.put('/:module/:id', async (req, res) => {
   try {
     const columns = columnsFor(moduleKey, conf);
     const setParts = columns.map((c, i) => `${c.db} = $${i + 1}`);
-    const values = columns.map((c) => normalizeValue(body[c.js], c.type));
     let setClause = `${setParts.join(', ')}, updated_at = now()`;
-    let params = [...values];
-
-    if (moduleKey === 'usersmgmt' && body.password) {
-      const hash = await bcrypt.hash(String(body.password), 10);
-      params.push(hash);
-      setClause += `, password_hash = $${params.length}`;
-    }
-    params.push(id);
-
-        await client.query('BEGIN');
+    await client.query('BEGIN');
     const before = await client.query(
       `SELECT id, ${columns.map((c) => c.db).join(', ')} FROM ${conf.table} WHERE id = $1`,
       [id]
@@ -459,6 +435,21 @@ router.put('/:module/:id', async (req, res) => {
         return res.status(403).json({ error: 'Not permitted to access this company' });
       }
     }
+    const values = columns.map((column) => {
+      const value = body[column.js];
+      const existing = before.rows[0][column.db];
+      const numeric = column.type === 'number' || column.type === 'decimal';
+      const unchanged = numeric && value !== undefined && value !== null &&
+        String(value).trim() === String(existing ?? '').trim();
+      return unchanged ? existing : normalizeValue(value, column.type, column.unit);
+    });
+    let params = [...values];
+    if (moduleKey === 'usersmgmt' && body.password) {
+      const hash = await bcrypt.hash(String(body.password), 10);
+      params.push(hash);
+      setClause += `, password_hash = $${params.length}`;
+    }
+    params.push(id);
     const result = await client.query(
       `UPDATE ${conf.table} SET ${setClause} WHERE id = $${params.length} RETURNING id, ${columns.map((c) => c.db).join(', ')}`,
       params
