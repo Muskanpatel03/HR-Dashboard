@@ -37,6 +37,7 @@ export default function ManpowerHub({
   onCompanyChange,
   allowedCompanies,
   initialTab = 'total',
+  periodFilter,
 }) {
   const [active, setActive] = useState(() => {
     if (initialTab === 'daily') return 'daily';
@@ -55,7 +56,11 @@ export default function ManpowerHub({
     if (companyId !== 'Automat Irrigation' || active !== 'total') return undefined;
     const controller = new AbortController();
     api.get(`/${apiModuleKey('dailyManpower')}`, {
-      params: { company: 'Automat Irrigation' },
+      params: {
+        company: 'Automat Irrigation',
+        ...(periodFilter?.month ? { periodMonth: periodFilter.month } : {}),
+        ...(periodFilter?.financialYear ? { periodYear: periodFilter.financialYear } : {}),
+      },
       signal: controller.signal,
     }).then(({ data }) => {
       setDailyRecords(Array.isArray(data.records) ? data.records : []);
@@ -63,7 +68,7 @@ export default function ManpowerHub({
       if (error.code !== 'ERR_CANCELED') setDailyRecords([]);
     });
     return () => controller.abort();
-  }, [companyId, active]);
+  }, [companyId, active, periodFilter]);
 
   const monthlySnapshots = useMemo(() => {
     const companies = companyId === 'all'
@@ -305,7 +310,6 @@ export default function ManpowerHub({
                   ].map((label) => (
                     <th key={label} className="px-4 py-2 text-left font-medium">{label}</th>
                   ))}
-                  }
                 </tr>
               </thead>
               <tbody>
@@ -336,6 +340,7 @@ export default function ManpowerHub({
               creatable={canCreateModule('manpower')}
               canDelete={canDelete}
               companyId={companyId}
+              periodFilter={periodFilter}
               onRecordsChange={setDailyRecords}
               onSelectedDateChange={setSelectedDailyDate}
               dailyManpowerRecords={dailyRecords}
@@ -349,6 +354,7 @@ export default function ManpowerHub({
           creatable={canCreateModule('manpower')}
           canDelete={canDelete}
           companyId={companyId}
+          periodFilter={periodFilter}
           onRecordsChange={setDailyRecords}
           onSelectedDateChange={setSelectedDailyDate}
           dailyManpowerRecords={dailyRecords}

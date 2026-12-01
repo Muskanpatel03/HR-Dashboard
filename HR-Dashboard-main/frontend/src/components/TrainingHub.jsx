@@ -11,7 +11,7 @@ const SECTIONS = [
   { key: 'EHS', label: 'EHS' },
 ];
 
-export default function TrainingHub({ canEditModule, canCreateModule, canDelete, companyId, onCompanyChange, allowedCompanies }) {
+export default function TrainingHub({ canEditModule, canCreateModule, canDelete, companyId, onCompanyChange, allowedCompanies, periodFilter }) {
   const [active, setActive] = useState(SECTIONS[0].key);
   const section = SECTIONS.find((item) => item.key === active);
 
@@ -43,6 +43,7 @@ export default function TrainingHub({ canEditModule, canCreateModule, canDelete,
         recordFilter={(record) => record.section === section.key}
         defaultValues={{ section: section.key }}
         companyId={companyId}
+        periodFilter={periodFilter}
       />
     </div>
   );

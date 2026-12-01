@@ -40,7 +40,7 @@ export default function RecruitmentAnalysis(props) {
   return (
     <div className="space-y-3">
       <div style={{ color: C.ink2, fontSize: 12.5 }}>
-        Retention and early-exit columns are matched by candidate name against{' '}
+        Retention and early-exit columns are matched by candidate name against all-period{' '}
         <b>{info.separations}</b> Separation record{info.separations !== 1 ? 's' : ''}; Joined tab total:{' '}
         <b>{info.joinedTab}</b>.
       </div>

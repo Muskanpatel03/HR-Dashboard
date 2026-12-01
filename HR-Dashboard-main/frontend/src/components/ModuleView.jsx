@@ -696,11 +696,12 @@ export default function ModuleView({
   recordFilter,
   defaultValues = {},
   companyId,
+  periodFilter,
   onRecordsChange,
   onSelectedDateChange,
   dailyManpowerRecords = [],
 }) {
-  const recordsCacheKey = `${config.key}:${config.key !== 'usersmgmt' ? companyId || 'all' : 'all'}`;
+  const recordsCacheKey = `${config.key}:${config.key !== 'usersmgmt' ? companyId || 'all' : 'all'}:${periodFilter?.month || ''}:${periodFilter?.financialYear || ''}`;
   const [records, setRecords] =
     useState([]);
 
@@ -809,9 +810,13 @@ export default function ModuleView({
       setError("");
 
       try {
-        const params = config.key !== 'usersmgmt' && companyId && companyId !== 'all'
-          ? { company: companyId }
-          : undefined;
+        const params = {
+          ...(config.key !== 'usersmgmt' && companyId && companyId !== 'all'
+            ? { company: companyId }
+            : {}),
+          ...(periodFilter?.month ? { periodMonth: periodFilter.month } : {}),
+          ...(periodFilter?.financialYear ? { periodYear: periodFilter.financialYear } : {}),
+        };
         const { data } = await api.get(`/${apiModuleKey(config.key)}`, { params, signal });
 
         const loadedRecords = Array.isArray(data.records) ? data.records : [];
@@ -826,7 +831,7 @@ export default function ModuleView({
         if (!signal?.aborted) setLoading(false);
       }
     },
-    [config.key, onRecordsChange, companyId, recordsCacheKey]
+    [config.key, onRecordsChange, companyId, periodFilter, recordsCacheKey]
   );
 
 
@@ -1168,6 +1173,13 @@ const uploadDoc = async (record, file) => {
       setDailyMonth(dailyManpowerMonths[0]);
     }
   }, [config.key, dailyMonth, dailyManpowerMonths]);
+
+  useEffect(() => {
+    if (config.key !== "dailyManpower") return;
+    if (periodFilter?.month) setDailyMonth(periodFilter.month);
+    else if (periodFilter?.financialYear) setDailyMonth("all");
+    else setDailyMonth("");
+  }, [config.key, periodFilter]);
 
   const visibleDailyManpowerDates = useMemo(() => {
     if (dailyMonth === "all" || dailyMonth === "") return dailyManpowerDates;

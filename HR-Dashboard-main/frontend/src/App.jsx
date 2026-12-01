@@ -79,6 +79,8 @@ export default function App() {
   });
   const [manpowerInitialTab, setManpowerInitialTab] = useState('total');
   const [recruitmentInitialTab, setRecruitmentInitialTab] = useState('recruitment');
+  const [recruitmentTabRequest, setRecruitmentTabRequest] = useState(0);
+  const [summaryPeriodFilter, setSummaryPeriodFilter] = useState(null);
 
   const [companyId, setCompanyId] = useState(() =>
     localStorage.getItem('automat_company') || COMPANY_OPTIONS[0].id
@@ -379,6 +381,7 @@ export default function App() {
   // ==================================================
 
   const handleNavigation = (key) => {
+    if (key !== 'recruitment') setRecruitmentTabRequest(0);
     setActive(key);
     localStorage.setItem(
       'automat_active',
@@ -752,6 +755,17 @@ export default function App() {
         }>
         <div className="p-5 w-full" style={{ maxWidth: 1500, margin: '0 auto' }}>
 
+          {summaryPeriodFilter && active !== 'summary' && active !== 'dashboard' && (
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded px-3 py-2 text-sm" style={{ background: '#F3F6F8', color: C.ink }}>
+              <span>
+                Showing {summaryPeriodFilter.month || `${summaryPeriodFilter.financialYear}–${Number(summaryPeriodFilter.financialYear) + 1} financial year`} data from Section Summary
+              </span>
+              <button type="button" className="dashboard-clear-filter" onClick={() => setSummaryPeriodFilter(null)}>
+                Clear period
+              </button>
+            </div>
+          )}
+
           {active === 'dashboard' && canSeeDashboard && (
             <Dashboard
               editable={canEditModule('operationMatrix')}
@@ -776,7 +790,17 @@ export default function App() {
           {active === 'summary' && canSeeDashboard && (
             <DashboardSummary
               allowedCompanies={allowedCompanies}
-              onOpenSection={(sectionKey, targetCompanyId) => {
+              onOpenSection={(sectionKey, targetCompanyId, period) => {
+                const periodAwareSections = [
+                  'manpower', 'dailyManpower', 'recruitment', 'openPositions', 'recruitmentAnalysis',
+                  'hiring', 'separation', 'retirement', 'electricity', 'canteen',
+                  'healthcheck', 'engagement', 'training', 'attendance',
+                ];
+                setSummaryPeriodFilter(
+                  periodAwareSections.includes(sectionKey) && (period?.month || period?.financialYear)
+                    ? period
+                    : null
+                );
                 if (targetCompanyId === 'all') {
                   handleCompanyChange(allowedCompanyIds.length === COMPANY_OPTIONS.length ? 'all' : allowedCompanyIds[0] || '');
                 } else if (targetCompanyId) {
@@ -784,8 +808,9 @@ export default function App() {
                 }
                 if (sectionKey === 'dailyManpower') setManpowerInitialTab('daily');
                 if (sectionKey === 'manpower') setManpowerInitialTab('total');
-                if (['recruitment', 'openPositions', 'hiring', 'separation'].includes(sectionKey)) {
+                if (['recruitment', 'openPositions', 'recruitmentAnalysis', 'hiring', 'separation'].includes(sectionKey)) {
                   setRecruitmentInitialTab(sectionKey === 'openPositions' ? 'recruitment' : sectionKey);
+                  setRecruitmentTabRequest((request) => request + 1);
                   handleNavigation('recruitment');
                   return;
                 }
@@ -816,11 +841,13 @@ export default function App() {
               onCompanyChange={handleCompanyChange}
               allowedCompanies={allowedCompanies}
               initialTab={recruitmentInitialTab}
+              tabRequest={recruitmentTabRequest}
+              periodFilter={summaryPeriodFilter}
             />
           )}
 
           {active === 'training' && (
-            <TrainingHub canEditModule={canEditModule} canCreateModule={canCreateModule} canDelete={canDeleteModule('training')} companyId={companyId} onCompanyChange={handleCompanyChange} allowedCompanies={allowedCompanies} />
+            <TrainingHub canEditModule={canEditModule} canCreateModule={canCreateModule} canDelete={canDeleteModule('training')} companyId={companyId} onCompanyChange={handleCompanyChange} allowedCompanies={allowedCompanies} periodFilter={summaryPeriodFilter} />
           )}
 
           {active === 'manpower' && (
@@ -833,6 +860,7 @@ export default function App() {
               onCompanyChange={handleCompanyChange}
               allowedCompanies={allowedCompanies}
               initialTab={manpowerInitialTab}
+              periodFilter={summaryPeriodFilter}
             />
           )}
 
@@ -855,6 +883,7 @@ export default function App() {
                   creatable={canCreateModule(active)}
                   canDelete={canDeleteModule(active)}
                   companyId={companyId}
+                  periodFilter={summaryPeriodFilter}
                 />
               </>
             )}

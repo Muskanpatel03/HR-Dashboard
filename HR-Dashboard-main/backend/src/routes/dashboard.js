@@ -171,6 +171,7 @@ router.get('/', async (req, res) => {
     operationMatrix: canView(req.user.role, 'operationMatrix'),
     manpower: canView(req.user.role, 'manpower'),
     recruitment: canView(req.user.role, 'recruitment'),
+    recruitmentAnalysis: canView(req.user.role, 'recruitmentAnalysis'),
     hiring: canView(req.user.role, 'hiring'),
     separation: canView(req.user.role, 'separation'),
     retirement: canView(req.user.role, 'retirement'),
@@ -264,6 +265,7 @@ router.get('/', async (req, res) => {
       manpower: whereForDateOrMonth(range, 'entry_date', "to_date(month, 'YYYY-MM')", year, requestedDate),
       daily: whereFor(range, 'date', year, requestedDate),
       recruitment: whereFor(range, "to_date(month, 'YYYY-MM')", year, requestedDate, { monthGranularity: true }),
+      recruitmentAnalysis: whereFor(range, 'mrf_date', year, requestedDate),
       attendance: whereFor(range, monthCol, year, requestedDate, { monthGranularity: true }),
       electricity: whereFor(range, monthCol, year, requestedDate, { monthGranularity: true }),
       canteen: whereFor(range, monthCol, year, requestedDate, { monthGranularity: true }),
@@ -405,6 +407,7 @@ router.get('/', async (req, res) => {
           'joined', COALESCE(SUM(joined), 0)
         ) FROM hiring WHERE ${scoped(perm.hiring, filters.hiring)}) AS hiring,
         (SELECT COUNT(*) FROM separation WHERE ${scoped(perm.separation, filters.separation)} AND LOWER(COALESCE(exit, '')) <> 'no') AS separation_count,
+        (SELECT COUNT(*) FROM recruitment_analysis WHERE ${scoped(perm.recruitmentAnalysis, filters.recruitmentAnalysis)}) AS recruitment_analysis_count,
         (SELECT json_build_object(
           'count', COUNT(*),
           'participants', COALESCE(SUM(participants), 0),
@@ -480,6 +483,7 @@ router.get('/', async (req, res) => {
           manpowerVariance: totalManpower - plannedManpower,
           openPositions: Number(recruitment.openPositions || 0),
           candidatesInPipeline: Number(recruitment.candidates || 0),
+          recruitmentAnalysisCount: Number(summary.recruitment_analysis_count || 0),
           newJoiners: Number(summary.hiring?.joined || 0),
           separations: Number(summary.separation_count || 0),
           absenteeism: attendanceEmployeeDays > 0 ? Number(((attendanceAbsentDays / attendanceEmployeeDays) * 100).toFixed(2)) : 0,

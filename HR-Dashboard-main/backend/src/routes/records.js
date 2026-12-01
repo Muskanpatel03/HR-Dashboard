@@ -36,6 +36,22 @@ function backendModuleKey(moduleKey) {
   return moduleKey === 'Compliances/Agreements' ? 'compliances' : moduleKey;
 }
 
+const PERIOD_DATE_EXPRESSIONS = {
+  manpower: "COALESCE(entry_date, to_date(NULLIF(month, ''), 'YYYY-MM'))",
+  dailyManpower: 'date',
+  recruitment: "to_date(NULLIF(month, ''), 'YYYY-MM')",
+  recruitmentAnalysis: 'mrf_date',
+  hiring: "COALESCE(date_of_joining, to_date(NULLIF(month, ''), 'YYYY-MM'))",
+  separation: "COALESCE(last_working_day, to_date(NULLIF(month, ''), 'YYYY-MM'))",
+  attendance: "to_date(NULLIF(month, ''), 'YYYY-MM')",
+  electricity: "to_date(NULLIF(month, ''), 'YYYY-MM')",
+  canteen: "to_date(NULLIF(month, ''), 'YYYY-MM')",
+  healthcheck: 'date_of_usage',
+  engagement: 'date',
+  training: 'training_date',
+  retirement: 'COALESCE(last_working_day, retirement_date)',
+};
+
 
 function columnsFor(moduleKey, conf) {
   if (moduleKey === 'usersmgmt') {
@@ -197,13 +213,41 @@ router.get('/:module', async (req, res) => {
     const companyIds = requestedCompany ? [requestedCompany] : accessibleCompanies;
     const companyFilter = isCompanyScoped(moduleKey) &&
       (Boolean(requestedCompany) || accessibleCompanies.length < ALL_COMPANY_IDS.length);
-    const where = companyFilter ? ' WHERE company = ANY($1::text[])' : '';
-    const queryValues = companyFilter ? [companyIds] : [];
+    const periodMonth = typeof req.query.periodMonth === 'string' ? req.query.periodMonth : '';
+    const periodYear = typeof req.query.periodYear === 'string' ? req.query.periodYear : '';
+    if (periodMonth && !/^\d{4}-(0[1-9]|1[0-2])$/.test(periodMonth)) {
+      return res.status(400).json({ error: 'Invalid period month' });
+    }
+    if (periodYear && !/^(20\d{2}|2100)$/.test(periodYear)) {
+      return res.status(400).json({ error: 'Invalid financial year' });
+    }
+    if (periodMonth && periodYear) {
+      return res.status(400).json({ error: 'Choose a month or financial year, not both' });
+    }
 
-    if (req.query.summary === 'true' && (moduleKey === 'hiring' || moduleKey === 'separation')) {
+    const queryValues = [];
+    const conditions = [];
+    if (companyFilter) {
+      queryValues.push(companyIds);
+      conditions.push(`company = ANY($${queryValues.length}::text[])`);
+    }
+    const periodDateExpression = PERIOD_DATE_EXPRESSIONS[moduleKey];
+    if (periodDateExpression && (periodMonth || periodYear)) {
+      queryValues.push(periodMonth ? `${periodMonth}-01` : Number(periodYear));
+      const parameter = `$${queryValues.length}`;
+      conditions.push(periodMonth
+        ? `(${periodDateExpression}) >= ${parameter}::date AND (${periodDateExpression}) < (${parameter}::date + INTERVAL '1 month')`
+        : `(${periodDateExpression}) >= make_date(${parameter}::int, 4, 1) AND (${periodDateExpression}) < make_date(${parameter}::int + 1, 4, 1)`);
+    }
+    const where = conditions.length ? ` WHERE ${conditions.join(' AND ')}` : '';
+
+    if (req.query.summary === 'true' && ['hiring', 'separation', 'recruitmentAnalysis'].includes(moduleKey)) {
       const expression = moduleKey === 'hiring' ? 'COALESCE(SUM(joined), 0)' : 'COUNT(*)';
+      const activeSeparationFilter = moduleKey === 'separation'
+        ? ` AND LOWER(COALESCE(exit, '')) <> 'no'`
+        : '';
       const { rows: [summary] } = await pool.query(
-        `SELECT ${expression} AS total FROM ${conf.table}${where}`,
+        `SELECT ${expression} AS total FROM ${conf.table}${where}${activeSeparationFilter}`,
         queryValues
       );
       return res.json({ summary: { total: Number(summary.total) || 0 } });

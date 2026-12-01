@@ -31,7 +31,7 @@ const CHART_COLORS = {
 const PIE_COLORS = [CHART_COLORS.purple, CHART_COLORS.green, CHART_COLORS.lightPurple, CHART_COLORS.lightGreen];
 const SUMMARY_SECTION_ORDER = [
   'manpower', 'dailyManpower', 'recruitment', 'openPositions',
-  'hiring', 'separation', 'loanSummary', 'retirement', 'electricity', 'canteen',
+  'recruitmentAnalysis', 'hiring', 'separation', 'loanSummary', 'retirement', 'electricity', 'canteen',
   'healthcheck', 'engagement', 'training', 'attendance', 'license', 'Compliances/Agreements',
 ];
 const DASHBOARD_PANEL_STYLE = {
@@ -776,12 +776,17 @@ export function DashboardSummary({ allowedCompanies, onOpenSection }) {
       permission: 'manpower',
       value: (summary) => {
         const latest = summary.dailyManpowerRecords?.[0];
+        const rawDate = latest?.date || latest?.latestDate;
+        const date = rawDate && rawDate !== 'null' ? rawDate : '';
         if (summary.companyId === 'Automat Irrigation') {
           if (!latest) return 'No daily entries';
           const periodLabel = /^\d{4}-\d{2}$/.test(latest.date || '') ? 'Avg/day' : 'Latest day';
-          return `${periodLabel}: Direct ${Number(latest.direct || 0).toLocaleString('en-IN')} · Indirect ${Number(latest.indirect || 0).toLocaleString('en-IN')} · ${latest.date}`;
+          const dateLabel = date ? ` · ${date}` : '';
+          return `${periodLabel}: Direct ${Number(latest.direct || 0).toLocaleString('en-IN')} · Indirect ${Number(latest.indirect || 0).toLocaleString('en-IN')}${dateLabel}`;
         }
-        return latest ? `${Number(latest.total || 0).toLocaleString('en-IN')} present · ${latest.date}` : 'No daily entries';
+        return latest
+          ? `${Number(latest.total || 0).toLocaleString('en-IN')} present${date ? ` · ${date}` : ''}`
+          : 'No daily entries';
       },
     },
     {
@@ -797,8 +802,14 @@ export function DashboardSummary({ allowedCompanies, onOpenSection }) {
       value: (summary) => Number(summary.kpis?.openPositions || 0).toLocaleString('en-IN'),
     },
     {
+      key: 'recruitmentAnalysis',
+      label: 'Recruitment Analysis',
+      permission: 'recruitmentAnalysis',
+      value: (summary) => `${Number(summary.kpis?.recruitmentAnalysisCount || 0).toLocaleString('en-IN')} candidates`,
+    },
+    {
       key: 'hiring',
-      label: 'Hiring',
+      label: 'Joined',
       permission: 'hiring',
       value: (summary) => `${Number(summary.kpis?.newJoiners || 0).toLocaleString('en-IN')} new joiners`,
     },
@@ -975,7 +986,10 @@ export function DashboardSummary({ allowedCompanies, onOpenSection }) {
                     <button
                       type="button"
                       className="company-summary-link"
-                      onClick={() => onOpenSection?.(section.key, company.id)}
+                      onClick={() => onOpenSection?.(section.key, company.id, {
+                        month: summaryMonth,
+                        financialYear,
+                      })}
                       aria-label={`Open ${section.label} for ${company.label}`}
                     >
                       {section.value({ ...summary, matrix, companyId: company.id })}

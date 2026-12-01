@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import api from '../api';
 import ModuleView from './ModuleView';
 import RecruitmentAnalysis from './RecruitmentAnalysis';
@@ -20,7 +20,7 @@ const readStoredTab = () => {
 
 const permKey = (key) => key;
 
-export default function RecruitmentHub({ visibleModuleKeys, canEditModule, canCreateModule, canDelete, companyId, onCompanyChange, allowedCompanies, initialTab }) {
+export default function RecruitmentHub({ visibleModuleKeys, canEditModule, canCreateModule, canDelete, companyId, onCompanyChange, allowedCompanies, initialTab, tabRequest, periodFilter }) {
   const availableTabs = TABS.filter((t) => visibleModuleKeys.includes(permKey(t.key)));
   
   const [active, setActive] = useState(() => {
@@ -29,12 +29,20 @@ export default function RecruitmentHub({ visibleModuleKeys, canEditModule, canCr
     if (TABS.some((tab) => tab.key === initialTab)) return initialTab;
     return 'recruitment';
   });
+  const handledTabRequest = useRef(0);
 
   useEffect(() => {
     if (availableTabs.length && !availableTabs.some((tab) => tab.key === active)) {
       setActive(availableTabs[0].key);
     }
   }, [availableTabs, active]);
+
+  useEffect(() => {
+    if (tabRequest > handledTabRequest.current && TABS.some((tab) => tab.key === initialTab)) {
+      handledTabRequest.current = tabRequest;
+      setActive(initialTab);
+    }
+  }, [initialTab, tabRequest]);
 
   useEffect(() => {
     try { localStorage.setItem(TAB_STORAGE_KEY, active); } catch { /* storage unavailable */ }
@@ -45,6 +53,8 @@ export default function RecruitmentHub({ visibleModuleKeys, canEditModule, canCr
     const params = {
       summary: true,
       ...(companyId && companyId !== 'all' ? { company: companyId } : {}),
+      ...(periodFilter?.month ? { periodMonth: periodFilter.month } : {}),
+      ...(periodFilter?.financialYear ? { periodYear: periodFilter.financialYear } : {}),
     };
     if (visibleModuleKeys.includes('hiring')) {
       api.get('/hiring', { params }).then((res) => setCounts((c) => ({
@@ -58,7 +68,7 @@ export default function RecruitmentHub({ visibleModuleKeys, canEditModule, canCr
         separation: Number(res.data.summary?.total) || 0,
       }))).catch(() => {});
     }
-  }, [visibleModuleKeys, companyId]);
+  }, [visibleModuleKeys, companyId, periodFilter]);
 
   if (availableTabs.length === 0) return null;
 
@@ -68,6 +78,7 @@ export default function RecruitmentHub({ visibleModuleKeys, canEditModule, canCr
     creatable: canCreateModule(perm),
     canDelete,
     companyId,
+    periodFilter,
   };
 
   return (
