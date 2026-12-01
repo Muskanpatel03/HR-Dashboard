@@ -698,6 +698,7 @@ export default function ModuleView({
   companyId,
   onRecordsChange,
   onSelectedDateChange,
+  dailyManpowerRecords = [],
 }) {
   const recordsCacheKey = `${config.key}:${config.key !== 'usersmgmt' ? companyId || 'all' : 'all'}`;
   const [records, setRecords] =
@@ -1178,11 +1179,49 @@ const uploadDoc = async (record, file) => {
   // MONTH FILTER + SEARCH + SORT
   // ==========================================================
 
+  const recordsForView = useMemo(() => {
+    if (config.key !== 'manpower' || companyId !== 'Automat Irrigation' || !dailyManpowerRecords.length) return records;
+    const latestDate = dailyManpowerRecords.reduce((latest, record) => {
+      const date = String(record.date || '').slice(0, 10);
+      return date > latest ? date : latest;
+    }, '');
+    if (!latestDate) return records;
+    const countsByDepartment = new Map();
+    dailyManpowerRecords.forEach((record) => {
+      if (String(record.date || '').slice(0, 10) !== latestDate) return;
+      const department = String(record.departmentProduction || '').trim();
+      if (!department) return;
+      const count = (Number(record.dayShift) || 0) + (Number(record.nightShift) || 0);
+      const row = countsByDepartment.get(department) || { directCount: 0, indirectCount: 0 };
+      if (IRRIGATION_DIRECT_MANPOWER_DEPARTMENTS.includes(department)) row.directCount += count;
+      else if (IRRIGATION_INDIRECT_MANPOWER_DEPARTMENTS.includes(department)) row.indirectCount += count;
+      countsByDepartment.set(department, row);
+    });
+    const departments = [...IRRIGATION_DIRECT_MANPOWER_DEPARTMENTS, ...IRRIGATION_INDIRECT_MANPOWER_DEPARTMENTS];
+    const latestMonth = latestDate.slice(0, 7);
+    return departments.map((department) => {
+      const previous = records
+        .filter((record) => record.department === department && String(record.entryDate || record.month || '').slice(0, 7) === latestMonth)
+        .sort((a, b) => String(b.entryDate || b.month || '').localeCompare(String(a.entryDate || a.month || '')))[0] || {};
+      return {
+        ...previous,
+        id: `irrigation-daily-total:${latestDate}:${department}`,
+        company: 'Automat Irrigation',
+        month: latestDate.slice(0, 7),
+        entryDate: latestDate,
+        department,
+        directCount: countsByDepartment.get(department)?.directCount || 0,
+        indirectCount: countsByDepartment.get(department)?.indirectCount || 0,
+        __dailyDerived: true,
+      };
+    });
+  }, [config.key, companyId, records, dailyManpowerRecords]);
+
   const filtered = useMemo(() => {
     const query =
       search.trim().toLowerCase();
 
-    let rows = records.filter(
+    let rows = recordsForView.filter(
       (record) => {
         if (recordFilter && !recordFilter(record)) {
           return false;
@@ -1282,7 +1321,7 @@ const uploadDoc = async (record, file) => {
 
     return rows;
   }, [
-    records,
+    recordsForView,
     search,
     sort,
     monthFilter,
@@ -1864,7 +1903,7 @@ const uploadDoc = async (record, file) => {
               : groupRows;
               const showActions = canEditRows || (canDelete && (!periodField || period === "Monthly"));
             const selectableIds = rowsToRender
-              .filter((row) => !row.__preset && !row.__section)
+              .filter((row) => !row.__preset && !row.__dailyDerived && !row.__section)
               .map((row) => row.id);
             const allSelected =
               selectableIds.length > 0 &&
@@ -2096,7 +2135,7 @@ const uploadDoc = async (record, file) => {
 
                             {canBulk && (
                               <td className="px-3 py-2">
-                                {!record.__preset && (
+                                {!record.__preset && !record.__dailyDerived && (
                                   <input
                                     type="checkbox"
                                     checked={selectedIds.has(record.id)}
@@ -2246,7 +2285,7 @@ const removeTitle = "Remove PDF";
 
                             {/* Actions */}
 
-                            {showActions && !record.__preset && (
+                                  {showActions && !record.__preset && !record.__dailyDerived && (
                               <td className="px-3 py-2">
                                 <div className="flex gap-2">
 

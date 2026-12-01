@@ -64,9 +64,13 @@ function isCurrencyParticular(row) {
   );
 }
 
-function linkedSectionValue(particular, summary) {
+function linkedSectionValue(particular, summary, industry) {
+  const daily = summary.dailyManpowerRecords?.[0];
+  const irrigationManpower = industry === 'Automat Irrigation'
+    ? (Number(daily?.latestDirect ?? daily?.direct) || 0) + (Number(daily?.latestIndirect ?? daily?.indirect) || 0)
+    : summary.kpis?.totalManpower;
   const definitions = {
-    'manpower': ['manpower', summary.kpis?.totalManpower],
+    'manpower': ['manpower', irrigationManpower],
     'daily manpower': ['manpower', summary.dailyManpowerPeriodTotal],
     'open position recruitment': ['recruitment', summary.kpis?.openPositions],
     'hiring': ['hiring', summary.kpis?.newJoiners],
@@ -554,7 +558,7 @@ export default function OperationMatrix({ industry, label = industry, editable, 
                       const source = column.linkedPeriod === 'previous'
                         ? linkedMetrics.previousPeriods[column.key]
                         : linkedMetrics[column.linkedPeriod];
-                      const value = source ? linkedSectionValue(row.particular, source) : null;
+                      const value = source ? linkedSectionValue(row.particular, source, industry) : null;
                       return value === null
                         ? <span className="operation-matrix-number" title="No linked data available">—</span>
                         : <span className="operation-matrix-number" title="Linked from this company’s dashboard data">{isCurrencyParticular(row) ? fmtMoney(value) : value.toLocaleString('en-IN', { maximumFractionDigits: 2 })}</span>;

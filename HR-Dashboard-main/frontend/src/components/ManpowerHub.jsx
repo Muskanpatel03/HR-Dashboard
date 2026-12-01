@@ -16,6 +16,17 @@ const TABS = [
   { key: 'total', label: 'Total Manpower' },
   { key: 'daily', label: 'Daily Manpower' },
 ];
+const IRRIGATION_DIRECT_DEPARTMENT_KEYS = new Set(IRRIGATION_DIRECT_MANPOWER_DEPARTMENTS.map((department) => department.trim().toLowerCase()));
+const IRRIGATION_INDIRECT_DEPARTMENT_KEYS = new Set(IRRIGATION_INDIRECT_MANPOWER_DEPARTMENTS.map((department) => department.trim().toLowerCase()));
+
+function irrigationManpowerType(record) {
+  const department = String(record.departmentProduction || '').trim().toLowerCase();
+  if (IRRIGATION_DIRECT_DEPARTMENT_KEYS.has(department)) return 'direct';
+  if (IRRIGATION_INDIRECT_DEPARTMENT_KEYS.has(department)) return 'indirect';
+  if (record.departmentType === 'Direct Manpower') return 'direct';
+  if (record.departmentType === 'IN-Direct Manpower') return 'indirect';
+  return null;
+}
 
 export default function ManpowerHub({
   visibleModuleKeys,
@@ -72,13 +83,14 @@ export default function ManpowerHub({
       const current = monthlySnapshots.get(key) || { month, company: record.company, recordedDates: new Set(), productionTotal: 0, nonProductionTotal: 0, total: 0 };
       const total = (Number(record.dayShift) || 0) + (record.company === 'Smith' ? 0 : (Number(record.nightShift) || 0));
       const department = String(record.departmentProduction || '').trim().toLowerCase();
+      const irrigationType = record.company === 'Automat Irrigation' ? irrigationManpowerType(record) : null;
       const group = record.company === 'Automat Irrigation'
-        ? record.departmentType === 'Direct Manpower' ? 'productionTotal' : 'nonProductionTotal'
+        ? irrigationType === 'direct' ? 'productionTotal' : irrigationType === 'indirect' ? 'nonProductionTotal' : null
         : productionDepartments.has(department) || (!nonProductionDepartments.has(department) && record.departmentType === 'Production')
           ? 'productionTotal'
           : 'nonProductionTotal';
       current.total += total;
-      current[group] += total;
+      if (group) current[group] += total;
       current.recordedDates.add(date);
       monthlySnapshots.set(key, current);
     });
@@ -109,12 +121,16 @@ export default function ManpowerHub({
       const totals = totalsByPeriod.get(period) || { period, production: 0, nonProduction: 0, total: 0 };
       const headcount = (Number(record.dayShift) || 0) + (record.company === 'Smith' ? 0 : (Number(record.nightShift) || 0));
       const department = String(record.departmentProduction || '').trim().toLowerCase();
-      const isProduction = record.company === 'Automat Irrigation'
-        ? record.departmentType === 'Direct Manpower'
-        : productionDepartments.has(department)
+      if (record.company === 'Automat Irrigation') {
+        const type = irrigationManpowerType(record);
+        if (type === 'direct') totals.production += headcount;
+        else if (type === 'indirect') totals.nonProduction += headcount;
+      } else {
+        const isProduction = productionDepartments.has(department)
           || (!nonProductionDepartments.has(department) && record.departmentType === 'Production');
-      if (isProduction) totals.production += headcount;
-      else totals.nonProduction += headcount;
+        if (isProduction) totals.production += headcount;
+        else totals.nonProduction += headcount;
+      }
       totals.total += headcount;
       totalsByPeriod.set(period, totals);
     });
@@ -133,8 +149,9 @@ export default function ManpowerHub({
       const key = `${date}:${department}`;
       const row = totals.get(key) || { date, department, direct: 0, indirect: 0 };
       const count = (Number(record.dayShift) || 0) + (Number(record.nightShift) || 0);
-      if (record.departmentType === 'Direct Manpower') row.direct += count;
-      else if (record.departmentType === 'IN-Direct Manpower') row.indirect += count;
+      const type = irrigationManpowerType(record);
+      if (type === 'direct') row.direct += count;
+      else if (type === 'indirect') row.indirect += count;
       totals.set(key, row);
     });
     const order = [...IRRIGATION_DIRECT_MANPOWER_DEPARTMENTS, ...IRRIGATION_INDIRECT_MANPOWER_DEPARTMENTS];
@@ -291,6 +308,7 @@ export default function ManpowerHub({
         companyId={companyId}
         onRecordsChange={setDailyRecords}
         onSelectedDateChange={setSelectedDailyDate}
+        dailyManpowerRecords={dailyRecords}
       />
 
     </div>

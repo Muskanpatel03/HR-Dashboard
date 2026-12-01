@@ -24,6 +24,18 @@ const MONTH_NAMES = [
   'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
   'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'
 ];
+const IRRIGATION_DIRECT_DEPARTMENTS = new Set([
+  'assembly', 'moulding', 'pvc tube (extrusion)', 'sand media filter',
+]);
+const IRRIGATION_INDIRECT_DEPARTMENTS = new Set([
+  'tool room', 'staff', 'operation/production', 'qa office worker / lab worker/pmg',
+  'store', 'dispatch', 'export', 'warehouse', 'maintenance', 'lift operator',
+  'civil', 'npd', 'project', 'sales & logistic', 'purchase', 'account',
+  'housekeeping', 'pantry', 'admin', 'driver', 'gardner', 'canteen',
+  'naps supervisor', 'security',
+]);
+const IRRIGATION_DIRECT_DEPARTMENTS_SQL = "ARRAY['assembly', 'moulding', 'pvc tube (extrusion)', 'sand media filter']";
+const IRRIGATION_INDIRECT_DEPARTMENTS_SQL = "ARRAY['tool room', 'staff', 'operation/production', 'qa office worker / lab worker/pmg', 'store', 'dispatch', 'export', 'warehouse', 'maintenance', 'lift operator', 'civil', 'npd', 'project', 'sales & logistic', 'purchase', 'account', 'housekeeping', 'pantry', 'admin', 'driver', 'gardner', 'canteen', 'naps supervisor', 'security']";
 
 const RANGE_SQL = {
   all: '1=1',
@@ -274,7 +286,10 @@ router.get('/', async (req, res) => {
       ? `(SELECT COALESCE(json_agg(month_row), '[]'::json) FROM (
           SELECT to_char(MIN(day), 'YYYY-MM') AS date,
                  'All Departments' AS "departmentProduction",
+                 to_char(MAX(day), 'YYYY-MM-DD') AS "latestDate",
                  ROUND(AVG(direct)) AS direct, ROUND(AVG(indirect)) AS indirect,
+                 (ARRAY_AGG(direct ORDER BY day DESC))[1] AS "latestDirect",
+                 (ARRAY_AGG(indirect ORDER BY day DESC))[1] AS "latestIndirect",
                  SUM(direct) AS "directMonthTotal", SUM(indirect) AS "indirectMonthTotal",
                  ROUND(AVG(fixed_manpower)) AS "fixedManpower",
                  ROUND(AVG(day_shift)) AS "dayShift",
@@ -291,8 +306,14 @@ router.get('/', async (req, res) => {
                    COALESCE(SUM(night_shift), 0) AS night_shift,
                    COALESCE(SUM(absent), 0) AS absent,
                    COALESCE(SUM(double_shift), 0) AS double_shift,
-                   COALESCE(SUM(CASE WHEN department_type = 'Direct Manpower' THEN day_shift + night_shift ELSE 0 END), 0) AS direct,
-                   COALESCE(SUM(CASE WHEN department_type = 'IN-Direct Manpower' THEN day_shift + night_shift ELSE 0 END), 0) AS indirect
+                   COALESCE(SUM(CASE WHEN
+                     (company = 'Automat Irrigation' AND LOWER(COALESCE(department_production, '')) = ANY(${IRRIGATION_DIRECT_DEPARTMENTS_SQL})) OR
+                     (COALESCE(company, '') <> 'Automat Irrigation' AND department_type = 'Direct Manpower')
+                     THEN day_shift + night_shift ELSE 0 END), 0) AS direct,
+                   COALESCE(SUM(CASE WHEN
+                     (company = 'Automat Irrigation' AND LOWER(COALESCE(department_production, '')) = ANY(${IRRIGATION_INDIRECT_DEPARTMENTS_SQL})) OR
+                     (COALESCE(company, '') <> 'Automat Irrigation' AND department_type = 'IN-Direct Manpower')
+                     THEN day_shift + night_shift ELSE 0 END), 0) AS indirect
             FROM daily_manpower WHERE ${scoped(perm.manpower, filters.daily)}
             GROUP BY date
           ) per_day
@@ -301,8 +322,14 @@ router.get('/', async (req, res) => {
       : `(SELECT COALESCE(json_agg(latest_row), '[]'::json) FROM (
           SELECT to_char(date, 'YYYY-MM-DD') AS date,
                  'All Departments' AS "departmentProduction",
-                 COALESCE(SUM(CASE WHEN department_type = 'Direct Manpower' THEN day_shift + night_shift ELSE 0 END), 0) AS direct,
-                 COALESCE(SUM(CASE WHEN department_type = 'IN-Direct Manpower' THEN day_shift + night_shift ELSE 0 END), 0) AS indirect,
+                 COALESCE(SUM(CASE WHEN
+                   (company = 'Automat Irrigation' AND LOWER(COALESCE(department_production, '')) = ANY(${IRRIGATION_DIRECT_DEPARTMENTS_SQL})) OR
+                   (COALESCE(company, '') <> 'Automat Irrigation' AND department_type = 'Direct Manpower')
+                   THEN day_shift + night_shift ELSE 0 END), 0) AS direct,
+                 COALESCE(SUM(CASE WHEN
+                   (company = 'Automat Irrigation' AND LOWER(COALESCE(department_production, '')) = ANY(${IRRIGATION_INDIRECT_DEPARTMENTS_SQL})) OR
+                   (COALESCE(company, '') <> 'Automat Irrigation' AND department_type = 'IN-Direct Manpower')
+                   THEN day_shift + night_shift ELSE 0 END), 0) AS indirect,
                  COALESCE(SUM(fixed_manpower), 0) AS "fixedManpower",
                  COALESCE(SUM(day_shift), 0) AS "dayShift",
                  COALESCE(SUM(night_shift), 0) AS "nightShift",
@@ -313,19 +340,17 @@ router.get('/', async (req, res) => {
           GROUP BY date ORDER BY date DESC LIMIT 1
         ) latest_row)`;
     const compactSql = `
-      WITH hc_snapshots AS (
-        SELECT company,
-               COALESCE(as_of_date, date_of_usage) AS snapshot_date,
-               MAX(total_coupons_purchased) AS purchased,
-               MAX(total_coupons_available) AS available
+      WITH hc_latest AS (
+        SELECT DISTINCT ON (company)
+               company,
+               total_coupons_purchased AS purchased,
+               total_coupons_available AS available
         FROM healthcheck
         WHERE ${scoped(perm.healthcheck, filters.healthcheck)}
-        GROUP BY company, COALESCE(as_of_date, date_of_usage)
-      ),
-      hc_latest AS (
-        SELECT DISTINCT ON (company) company, purchased, available
-        FROM hc_snapshots
-        ORDER BY company, snapshot_date DESC NULLS LAST
+        ORDER BY company,
+                 COALESCE(as_of_date, date_of_usage) DESC NULLS LAST,
+                 date_of_usage DESC NULLS LAST,
+                 id DESC
       ),
       mp AS (
         SELECT direct_count, indirect_count, planned_direct_count, planned_indirect_count, entry_date,
@@ -530,7 +555,7 @@ router.get('/', async (req, res) => {
       q(
         perm.manpower,
         `
-        SELECT date, department_type, department_production, fixed_manpower,
+        SELECT date, company, department_type, department_production, fixed_manpower,
                day_shift, night_shift, absent, double_shift
         FROM daily_manpower
         WHERE ${whereFor(range, 'date', year, requestedDate)}
@@ -647,14 +672,17 @@ router.get('/', async (req, res) => {
       q(
         perm.healthcheck,
         `
-        SELECT company,
+        SELECT DISTINCT ON (company)
+          company,
           COALESCE(as_of_date, date_of_usage) AS snapshot_date,
-          MAX(total_coupons_purchased) AS total_coupons_purchased,
-          MAX(total_coupons_available) AS total_coupons_available
+          total_coupons_purchased,
+          total_coupons_available
         FROM healthcheck
         WHERE ${whereFor(range, 'date_of_usage', year, requestedDate, { monthGranularity: range === 'selectedMonth' })}
-        GROUP BY company, COALESCE(as_of_date, date_of_usage)
-        ORDER BY company, snapshot_date DESC NULLS LAST
+        ORDER BY company,
+                 COALESCE(as_of_date, date_of_usage) DESC NULLS LAST,
+                 date_of_usage DESC NULLS LAST,
+                 id DESC
         `
       ),
 
@@ -880,8 +908,16 @@ router.get('/', async (req, res) => {
       record.dayShift += Number(row.day_shift) || 0;
       record.nightShift += Number(row.night_shift) || 0;
       record.total += (Number(row.day_shift) || 0) + (Number(row.night_shift) || 0);
-      if (row.department_type === 'Direct Manpower') record.direct += (Number(row.day_shift) || 0) + (Number(row.night_shift) || 0);
-      else if (row.department_type === 'IN-Direct Manpower') record.indirect += (Number(row.day_shift) || 0) + (Number(row.night_shift) || 0);
+      const departmentKey = String(row.department_production || '').trim().toLowerCase();
+      const headcount = (Number(row.day_shift) || 0) + (Number(row.night_shift) || 0);
+      if (row.company === 'Automat Irrigation') {
+        if (IRRIGATION_DIRECT_DEPARTMENTS.has(departmentKey)) record.direct += headcount;
+        else if (IRRIGATION_INDIRECT_DEPARTMENTS.has(departmentKey)) record.indirect += headcount;
+      } else if (row.department_type === 'Direct Manpower') {
+        record.direct += headcount;
+      } else if (row.department_type === 'IN-Direct Manpower') {
+        record.indirect += headcount;
+      }
       record.absent += Number(row.absent) || 0;
       record.doubleShift += Number(row.double_shift) || 0;
       dailyManpowerByDate.set(date, record);

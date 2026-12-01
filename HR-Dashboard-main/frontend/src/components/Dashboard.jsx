@@ -119,6 +119,19 @@ function LegacyDashboard({ onNavigate, companyId }) {
     const getTotal = (row) => row?.company === 'Smith'
       ? getDayValue(row)
       : Number(row?.total ?? getDayValue(row) + getNightValue(row));
+    const latestIrrigationRow = irrigation ? dailyTableRows[0] : null;
+    const dashboardDirectManpower = irrigation ? getDayValue(latestIrrigationRow) : Number(k.directManpower || 0);
+    const dashboardIndirectManpower = irrigation ? getNightValue(latestIrrigationRow) : Number(k.indirectManpower || 0);
+    const dashboardTotalManpower = irrigation
+      ? dashboardDirectManpower + dashboardIndirectManpower
+      : Number(k.totalManpower || 0);
+    const dashboardManpowerVariance = dashboardTotalManpower - Number(k.plannedManpower || 0);
+    const dashboardManpowerSplit = irrigation
+      ? [
+          { name: 'Direct', value: dashboardDirectManpower, pct: dashboardTotalManpower ? Math.round((dashboardDirectManpower / dashboardTotalManpower) * 1000) / 10 : 0 },
+          { name: 'Indirect', value: dashboardIndirectManpower, pct: dashboardTotalManpower ? Math.round((dashboardIndirectManpower / dashboardTotalManpower) * 1000) / 10 : 0 },
+        ]
+      : d.pies.manpowerSplit;
 
   return (
     <div className="dashboard-layout">
@@ -180,13 +193,13 @@ function LegacyDashboard({ onNavigate, companyId }) {
       </section>
 
       <div className="dashboard-kpi-grid">
-        {d.permissions.manpower && <KpiCard label="Total Manpower" value={k.totalManpower} sub={`${k.directManpower} direct · ${k.indirectManpower} indirect`} />}
+        {d.permissions.manpower && <KpiCard label="Total Manpower" value={dashboardTotalManpower} sub={`${dashboardDirectManpower} direct · ${dashboardIndirectManpower} indirect`} />}
         {d.permissions.manpower && (
           <KpiCard
             label="Planned vs Actual"
             value={k.plannedManpower}
-            sub={`Actual ${k.totalManpower} · variance ${k.manpowerVariance > 0 ? '+' : ''}${k.manpowerVariance}`}
-            accent={k.manpowerVariance < 0 ? C.rust : C.moss}
+            sub={`Actual ${dashboardTotalManpower} · variance ${dashboardManpowerVariance > 0 ? '+' : ''}${dashboardManpowerVariance}`}
+            accent={dashboardManpowerVariance < 0 ? C.rust : C.moss}
           />
         )}
         {d.permissions.recruitment && <KpiCard label="Open Positions" value={k.openPositions} sub={`${k.candidatesInPipeline} in pipeline`} accent={C.steel} />}
@@ -209,7 +222,7 @@ function LegacyDashboard({ onNavigate, companyId }) {
       </div>
 
       <div className="dashboard-chart-grid">
-        {d.permissions.manpower && (
+        {d.permissions.manpower && !irrigation && (
           <div style={DASHBOARD_PANEL_STYLE} className="p-4 rounded">
             <div style={{ fontFamily: FONT_HEAD, fontSize: 15, color: C.ink }} className="mb-3">Manpower by location</div>
             <ResponsiveContainer width="100%" height={230}>
@@ -320,7 +333,7 @@ function LegacyDashboard({ onNavigate, companyId }) {
 
       {d.permissions.manpower && (
         <div className="dashboard-chart-grid">
-          {d.manpowerMonthlyTrend?.length > 0 && (
+          {!irrigation && d.manpowerMonthlyTrend?.length > 0 && (
             <div style={DASHBOARD_PANEL_STYLE} className="p-4 rounded">
               <div style={{ fontFamily: FONT_HEAD, fontSize: 15, color: C.ink }} className="mb-3">Manpower trend — Planned vs Actual</div>
               <ResponsiveContainer width="100%" height={220}>
@@ -575,7 +588,7 @@ function LegacyDashboard({ onNavigate, companyId }) {
       )}
 
       <div className="dashboard-chart-grid">
-        {d.permissions.manpower && <PieCard title="Manpower split" data={d.pies.manpowerSplit} />}
+        {d.permissions.manpower && <PieCard title="Manpower split" data={dashboardManpowerSplit} />}
         
         {d.permissions.electricity && <PieCard title="Electricity source" data={d.pies.electricitySource} />}
         {d.permissions.recruitment && <PieCard title="Recruitment outcome" data={d.pies.recruitmentOutcome} />}
@@ -746,9 +759,12 @@ export function DashboardSummary({ allowedCompanies, onOpenSection }) {
         if (summary.companyId === 'Automat Irrigation') {
           const daily = summary.dailyManpowerRecords?.[0];
           if (daily) {
-            const actual = Number(daily.direct || 0) + Number(daily.indirect || 0);
-            const label = /^\d{4}-\d{2}$/.test(daily.date || '') ? 'Avg/day' : 'Actual';
-            return `${label} ${actual.toLocaleString('en-IN')} · Plan ${Number(summary.kpis?.plannedManpower || 0).toLocaleString('en-IN')}`;
+            const monthly = /^\d{4}-\d{2}$/.test(daily.date || '');
+            const direct = Number(monthly ? daily.latestDirect : daily.direct) || 0;
+            const indirect = Number(monthly ? daily.latestIndirect : daily.indirect) || 0;
+            const actual = direct + indirect;
+            const asOf = monthly ? ` as of ${daily.latestDate}` : '';
+            return `Actual ${actual.toLocaleString('en-IN')}${asOf} · Plan ${Number(summary.kpis?.plannedManpower || 0).toLocaleString('en-IN')}`;
           }
         }
         return `Actual ${Number(summary.kpis?.totalManpower || 0).toLocaleString('en-IN')} · Plan ${Number(summary.kpis?.plannedManpower || 0).toLocaleString('en-IN')}`;
