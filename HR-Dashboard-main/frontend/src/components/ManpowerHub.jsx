@@ -158,6 +158,18 @@ export default function ManpowerHub({
     return [...totals.values()].sort((a, b) => b.date.localeCompare(a.date) || order.indexOf(a.department) - order.indexOf(b.department));
   }, [dailyRecords, companyId]);
 
+  const irrigationDailyByDate = useMemo(() => {
+    const byDate = new Map();
+    irrigationDailyTotals.forEach((row) => {
+      const daily = byDate.get(row.date) || { date: row.date, direct: 0, indirect: 0, departments: [] };
+      daily.direct += row.direct;
+      daily.indirect += row.indirect;
+      daily.departments.push(row);
+      byDate.set(row.date, daily);
+    });
+    return [...byDate.values()].sort((a, b) => b.date.localeCompare(a.date));
+  }, [irrigationDailyTotals]);
+
   if (!canViewManpower) return null;
 
   return (
@@ -206,19 +218,31 @@ export default function ManpowerHub({
             <table className="w-full text-sm">
               <thead>
                 <tr style={{ color: C.ink2, background: C.paper }}>
-                  {['Date', 'Department', 'Direct Manpower', 'Indirect Manpower', 'Total Manpower'].map((label) => (
+                  {['Date', 'Direct Manpower', 'Indirect Manpower', 'Total Manpower', 'Department Breakdown'].map((label) => (
                     <th key={label} className="px-4 py-2 text-left font-medium">{label}</th>
                   ))}
                 </tr>
               </thead>
               <tbody>
-                {irrigationDailyTotals.length ? irrigationDailyTotals.map((row) => (
-                  <tr key={`${row.date}:${row.department}`} style={{ borderTop: `1px solid ${C.line}`, color: C.ink }}>
+                {irrigationDailyByDate.length ? irrigationDailyByDate.map((row) => (
+                  <tr key={row.date} style={{ borderTop: `1px solid ${C.line}`, color: C.ink }}>
                     <td className="px-4 py-2">{row.date}</td>
-                    <td className="px-4 py-2">{row.department}</td>
                     <td className="px-4 py-2">{row.direct.toLocaleString('en-IN')}</td>
                     <td className="px-4 py-2">{row.indirect.toLocaleString('en-IN')}</td>
                     <td className="px-4 py-2 font-semibold">{(row.direct + row.indirect).toLocaleString('en-IN')}</td>
+                    <td className="px-4 py-2">
+                      <details>
+                        <summary style={{ cursor: 'pointer', color: C.steel }}>View {row.departments.length} departments</summary>
+                        <div className="mt-2 space-y-1" style={{ minWidth: 260 }}>
+                          {row.departments.map((department) => (
+                            <div key={`${row.date}:${department.department}`} className="flex justify-between gap-4 text-xs">
+                              <span>{department.department}</span>
+                              <span className="whitespace-nowrap">D {department.direct.toLocaleString('en-IN')} · I {department.indirect.toLocaleString('en-IN')} · Total {(department.direct + department.indirect).toLocaleString('en-IN')}</span>
+                            </div>
+                          ))}
+                        </div>
+                      </details>
+                    </td>
                   </tr>
                 )) : (
                   <tr><td colSpan="5" className="px-4 py-4 text-center" style={{ color: C.ink2 }}>Daily Manpower entries for Automat Irrigation will appear here automatically.</td></tr>
@@ -300,16 +324,36 @@ export default function ManpowerHub({
           </div>
         </section>
       )}
-      <ModuleView
-        config={active === 'daily' ? DAILY_MANPOWER_CONFIG : MODULE_MAP.manpower}
-        editable={canEditModule('manpower')}
-        creatable={canCreateModule('manpower')}
-        canDelete={canDelete}
-        companyId={companyId}
-        onRecordsChange={setDailyRecords}
-        onSelectedDateChange={setSelectedDailyDate}
-        dailyManpowerRecords={dailyRecords}
-      />
+      {active === 'total' && companyId === 'Automat Irrigation' ? (
+        <details className="overflow-hidden rounded" style={{ background: C.card, border: `1px solid ${C.line}` }}>
+          <summary className="px-4 py-3 text-sm font-semibold" style={{ color: C.ink, cursor: 'pointer' }}>
+            Manpower planning records
+          </summary>
+          <div className="p-2">
+            <ModuleView
+              config={MODULE_MAP.manpower}
+              editable={canEditModule('manpower')}
+              creatable={canCreateModule('manpower')}
+              canDelete={canDelete}
+              companyId={companyId}
+              onRecordsChange={setDailyRecords}
+              onSelectedDateChange={setSelectedDailyDate}
+              dailyManpowerRecords={dailyRecords}
+            />
+          </div>
+        </details>
+      ) : (
+        <ModuleView
+          config={active === 'daily' ? DAILY_MANPOWER_CONFIG : MODULE_MAP.manpower}
+          editable={canEditModule('manpower')}
+          creatable={canCreateModule('manpower')}
+          canDelete={canDelete}
+          companyId={companyId}
+          onRecordsChange={setDailyRecords}
+          onSelectedDateChange={setSelectedDailyDate}
+          dailyManpowerRecords={dailyRecords}
+        />
+      )}
 
     </div>
   );
