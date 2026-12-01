@@ -30,7 +30,7 @@ const CHART_COLORS = {
 };
 const PIE_COLORS = [CHART_COLORS.purple, CHART_COLORS.green, CHART_COLORS.lightPurple, CHART_COLORS.lightGreen];
 const SUMMARY_SECTION_ORDER = [
-  'operationMatrix', 'manpower', 'dailyManpower', 'recruitment', 'openPositions',
+  'manpower', 'dailyManpower', 'recruitment', 'openPositions',
   'hiring', 'separation', 'loanSummary', 'retirement', 'electricity', 'canteen',
   'healthcheck', 'engagement', 'training', 'attendance', 'license', 'Compliances/Agreements',
 ];
@@ -113,8 +113,9 @@ function LegacyDashboard({ onNavigate, companyId }) {
     const k = d.kpis;
     const dailyTableRows = (d.dailyManpowerRecords || d.manpowerDailyTrend || []).slice();
     const getRowDate = (row) => row?.fullDate || row?.date || '';
-    const getDayValue = (row) => Number(row?.dayShift ?? row?.direct ?? row?.day_shift ?? 0);
-    const getNightValue = (row) => row?.company === 'Smith' ? 0 : Number(row?.nightShift ?? row?.indirect ?? row?.night_shift ?? 0);
+    const irrigation = companyId === 'Automat Irrigation';
+    const getDayValue = (row) => Number(irrigation ? row?.direct : row?.dayShift ?? row?.direct ?? row?.day_shift ?? 0);
+    const getNightValue = (row) => irrigation ? Number(row?.indirect || 0) : row?.company === 'Smith' ? 0 : Number(row?.nightShift ?? row?.indirect ?? row?.night_shift ?? 0);
     const getTotal = (row) => row?.company === 'Smith'
       ? getDayValue(row)
       : Number(row?.total ?? getDayValue(row) + getNightValue(row));
@@ -364,7 +365,7 @@ function LegacyDashboard({ onNavigate, companyId }) {
                     marginTop: 3,
                   }}
                 >
-                  Direct vs Indirect manpower by date
+                  {irrigation ? 'Direct and indirect manpower by date' : 'Direct vs Indirect manpower by date'}
                 </div>
               </div>
 
@@ -418,7 +419,7 @@ function LegacyDashboard({ onNavigate, companyId }) {
                       fontSize: 13,
                     }}
                   >
-                    No manpower data available for this date. Add or edit a Manpower record and fill in "Specific Day" to see it here.
+                      No manpower data available for this date. Add a Daily Manpower entry to see it here.
                   </div>
                 );
               }
@@ -437,14 +438,14 @@ function LegacyDashboard({ onNavigate, companyId }) {
                     />
 
                     <KpiCard
-                      label="Day Shift"
+                      label={irrigation ? 'Direct Manpower' : 'Day Shift'}
                       value={getDayValue(selectedRow)}
                       sub="Daily manpower"
                       accent={C.moss}
                     />
 
                     <KpiCard
-                      label="Night Shift"
+                      label={irrigation ? 'Indirect Manpower' : 'Night Shift'}
                       value={getNightValue(selectedRow)}
                       sub="Daily manpower"
                       accent={C.rust}
@@ -488,7 +489,7 @@ function LegacyDashboard({ onNavigate, companyId }) {
                       <Line
                         type="monotone"
                         dataKey={(row) => getDayValue(row)}
-                        name="Day Shift"
+                        name={irrigation ? 'Direct Manpower' : 'Day Shift'}
                         stroke={C.moss}
                         strokeWidth={2}
                         dot={{ r: 2 }}
@@ -497,7 +498,7 @@ function LegacyDashboard({ onNavigate, companyId }) {
                       <Line
                         type="monotone"
                         dataKey={(row) => getNightValue(row)}
-                        name="Night Shift"
+                        name={irrigation ? 'Indirect Manpower' : 'Night Shift'}
                         stroke={CHART_COLORS.purple}
                         strokeWidth={2}
                         dot={{ r: 2 }}
@@ -533,8 +534,8 @@ function LegacyDashboard({ onNavigate, companyId }) {
                     <thead style={{ position: 'sticky', top: 0, background: C.navyTint }}>
                       <tr style={{ borderBottom: `1px solid ${C.navyLine}` }}>
                         <th className="text-left px-2 py-1.5 nowrap-cell" style={{ color: C.ink, fontSize: 11.5 }}>Date</th>
-                        <th className="text-left px-2 py-1.5 nowrap-cell" style={{ color: C.ink, fontSize: 11.5 }}>Day Shift</th>
-                        <th className="text-left px-2 py-1.5 nowrap-cell" style={{ color: C.ink, fontSize: 11.5 }}>Night Shift</th>
+                    <th className="text-left px-2 py-1.5 nowrap-cell" style={{ color: C.ink, fontSize: 11.5 }}>{irrigation ? 'Direct Manpower' : 'Day Shift'}</th>
+                        <th className="text-left px-2 py-1.5 nowrap-cell" style={{ color: C.ink, fontSize: 11.5 }}>{irrigation ? 'Indirect Manpower' : 'Night Shift'}</th>
                         <th className="text-left px-2 py-1.5 nowrap-cell" style={{ color: C.ink, fontSize: 11.5 }}>Total</th>
                       </tr>
                     </thead>
@@ -594,7 +595,7 @@ export function DashboardSummary({ allowedCompanies, onOpenSection }) {
     let cancelled = false;
     setLoading(true);
     setError('');
-    setSummaries((current) => current.filter(({ company }) => allowedCompanies.some((allowed) => allowed.id === company.id)));
+    setSummaries([]);
     let remaining = allowedCompanies.length;
     if (remaining === 0) setLoading(false);
 
@@ -634,26 +635,6 @@ export function DashboardSummary({ allowedCompanies, onOpenSection }) {
 
   if (loading && summaries.length === 0) return <div style={{ color: C.ink2, fontSize: 13 }}>Loading company summaries...</div>;
   if (error && summaries.length === 0) return <div role="alert" style={{ color: C.rust, fontSize: 13 }}>{error}</div>;
-
-  const averageMetric = (metric) => {
-    const values = summaries
-      .map(({ summary }) => Number(summary?.kpis?.[metric]) || 0)
-      .filter((value) => Number.isFinite(value));
-    return values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : 0;
-  };
-
-  const weightedMetric = (metric, weightMetric) => {
-    const totalWeight = summaries.reduce((sum, { summary }) => sum + (Number(summary?.kpis?.[weightMetric]) || 0), 0);
-    if (!totalWeight) return 0;
-
-    const weightedTotal = summaries.reduce((sum, { summary }) => {
-      const value = Number(summary?.kpis?.[metric]) || 0;
-      const weight = Number(summary?.kpis?.[weightMetric]) || 0;
-      return sum + (value * weight);
-    }, 0);
-
-    return weightedTotal / totalWeight;
-  };
 
   const allCompanyData = allowedCompanies.length === COMPANY_OPTIONS.length && !loading && summaries.length === allowedCompanies.length && summaries.length ? (() => {
     const allPermissions = {};
@@ -701,10 +682,14 @@ export function DashboardSummary({ allowedCompanies, onOpenSection }) {
         if (!max || (current.date || '') > (max.date || '')) return current;
         return max;
       }, null);
-
-    const latestDailyTotal = summaries
-      .map(({ summary }) => Number(summary?.dailyManpowerRecords?.[0]?.total) || 0)
-      .reduce((sum, value) => sum + value, 0);
+    const samePeriodDailyRecords = latestDailyRecord
+      ? summaries.map(({ summary }) => summary?.dailyManpowerRecords?.[0])
+        .filter((record) => record && record.date === latestDailyRecord.date)
+      : [];
+    const selectedMonthSummary = /^\d{4}-\d{2}$/.test(latestDailyRecord?.date || '');
+    const latestDailyTotal = selectedMonthSummary
+      ? samePeriodDailyRecords.reduce((sum, record) => sum + (Number(record.monthTotal) || 0), 0)
+      : samePeriodDailyRecords.reduce((sum, record) => sum + (Number(record.total) || 0), 0);
     const dailyManpowerPeriodTotal = summaries
       .reduce((sum, { summary }) => sum + (Number(summary?.dailyManpowerPeriodTotal) || 0), 0);
 
@@ -714,9 +699,15 @@ export function DashboardSummary({ allowedCompanies, onOpenSection }) {
         permissions: allPermissions,
         kpis: {
           ...allKpis,
-          absenteeism: averageMetric('absenteeism'),
-          avgParticipation: averageMetric('avgParticipation'),
-          solarShare: weightedMetric('solarShare', 'electricityCost'),
+          absenteeism: allKpis.attendanceEmployeeDays
+            ? Number(((allKpis.attendanceAbsentDays / allKpis.attendanceEmployeeDays) * 100).toFixed(2))
+            : 0,
+          avgParticipation: allKpis.engagementEligibleEmployees
+            ? Number(((allKpis.engagementParticipants / allKpis.engagementEligibleEmployees) * 100).toFixed(2))
+            : 0,
+          solarShare: allKpis.electricityUnits + allKpis.solarGeneration
+            ? Number(((allKpis.solarGeneration / (allKpis.electricityUnits + allKpis.solarGeneration)) * 100).toFixed(1))
+            : 0,
           healthcheckUsedPct: allKpis.healthcheckPurchased
             ? ((Number(allKpis.healthcheckUsed) || 0) / (Number(allKpis.healthcheckPurchased) || 1)) * 100
             : 0,
@@ -725,7 +716,13 @@ export function DashboardSummary({ allowedCompanies, onOpenSection }) {
         legalDocuments: { count: legalDocumentCount, dueSoon: legalDocumentDueSoon },
         compliances: { count: complianceCount, dueSoon: complianceDueSoon },
         dailyManpowerRecords: latestDailyRecord
-          ? [{ total: latestDailyTotal, date: latestDailyRecord.date }]
+          ? [{
+            total: latestDailyTotal,
+            date: selectedMonthSummary ? `Monthly total · ${latestDailyRecord.date}` : latestDailyRecord.date,
+            direct: samePeriodDailyRecords.reduce((sum, record) => sum + (Number(selectedMonthSummary ? record.directMonthTotal : record.direct) || 0), 0),
+            indirect: samePeriodDailyRecords.reduce((sum, record) => sum + (Number(selectedMonthSummary ? record.indirectMonthTotal : record.indirect) || 0), 0),
+            monthTotal: latestDailyTotal,
+          }]
           : [],
         dailyManpowerPeriodTotal,
       },
@@ -742,16 +739,20 @@ export function DashboardSummary({ allowedCompanies, onOpenSection }) {
 
   const sectionRows = [
     {
-      key: 'operationMatrix',
-      label: 'HR Matrix',
-      permission: 'operationMatrix',
-      value: (summary) => `${Number(summary.matrix?.particularCount ?? summary.matrix?.particulars?.length ?? 0).toLocaleString('en-IN')} particulars`,
-    },
-    {
       key: 'manpower',
       label: 'Manpower',
       permission: 'manpower',
-      value: (summary) => `Actual ${Number(summary.kpis?.totalManpower || 0).toLocaleString('en-IN')} · Plan ${Number(summary.kpis?.plannedManpower || 0).toLocaleString('en-IN')}`,
+      value: (summary) => {
+        if (summary.companyId === 'Automat Irrigation') {
+          const daily = summary.dailyManpowerRecords?.[0];
+          if (daily) {
+            const actual = Number(daily.direct || 0) + Number(daily.indirect || 0);
+            const label = /^\d{4}-\d{2}$/.test(daily.date || '') ? 'Avg/day' : 'Actual';
+            return `${label} ${actual.toLocaleString('en-IN')} · Plan ${Number(summary.kpis?.plannedManpower || 0).toLocaleString('en-IN')}`;
+          }
+        }
+        return `Actual ${Number(summary.kpis?.totalManpower || 0).toLocaleString('en-IN')} · Plan ${Number(summary.kpis?.plannedManpower || 0).toLocaleString('en-IN')}`;
+      },
     },
     {
       key: 'dailyManpower',
@@ -759,7 +760,12 @@ export function DashboardSummary({ allowedCompanies, onOpenSection }) {
       permission: 'manpower',
       value: (summary) => {
         const latest = summary.dailyManpowerRecords?.[0];
-        return latest ? `${latest.total.toLocaleString('en-IN')} present · ${latest.date}` : 'No daily entries';
+        if (summary.companyId === 'Automat Irrigation') {
+          if (!latest) return 'No daily entries';
+          const periodLabel = /^\d{4}-\d{2}$/.test(latest.date || '') ? 'Avg/day' : 'Latest day';
+          return `${periodLabel}: Direct ${Number(latest.direct || 0).toLocaleString('en-IN')} · Indirect ${Number(latest.indirect || 0).toLocaleString('en-IN')} · ${latest.date}`;
+        }
+        return latest ? `${Number(latest.total || 0).toLocaleString('en-IN')} present · ${latest.date}` : 'No daily entries';
       },
     },
     {
@@ -833,7 +839,7 @@ export function DashboardSummary({ allowedCompanies, onOpenSection }) {
       key: 'healthcheck',
       label: 'Health Check',
       permission: 'healthcheck',
-      value: (summary) => `${Number(summary.kpis?.healthcheckUsed || 0).toLocaleString('en-IN')} used · ${Number(summary.kpis?.healthcheckUsedPct || 0).toLocaleString('en-IN')}%`,
+      value: (summary) => `${Number(summary.kpis?.healthcheckUsed || 0).toLocaleString('en-IN')} used · ${Number(summary.kpis?.healthcheckAvailable || 0).toLocaleString('en-IN')} available of ${Number(summary.kpis?.healthcheckPurchased || 0).toLocaleString('en-IN')} · ${Number(summary.kpis?.healthcheckUsedPct || 0).toLocaleString('en-IN')}% used`,
     },
     {
       key: 'engagement',
@@ -875,7 +881,7 @@ export function DashboardSummary({ allowedCompanies, onOpenSection }) {
         section.label,
         ...companyColumns.map(({ summary, matrix }) => (
           summary.permissions?.[section.permission]
-            ? section.value({ ...summary, matrix })
+            ? section.value({ ...summary, matrix, companyId: company.id })
             : '—'
         )),
       ]),
@@ -956,7 +962,7 @@ export function DashboardSummary({ allowedCompanies, onOpenSection }) {
                       onClick={() => onOpenSection?.(section.key, company.id)}
                       aria-label={`Open ${section.label} for ${company.label}`}
                     >
-                      {section.value({ ...summary, matrix })}
+                      {section.value({ ...summary, matrix, companyId: company.id })}
                     </button>
                   ) : '—'}
                 </td>

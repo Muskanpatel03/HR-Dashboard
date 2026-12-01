@@ -1319,10 +1319,10 @@ const uploadDoc = async (record, file) => {
     .filter((field) => field.type !== "password")
     .map((field) => {
       if (config.key === 'manpower' && companyId === 'Automat Irrigation' && field.name === 'department') {
-        return { ...field, label: 'DEPARTMENT (Direct & IN- Direct Manpower)' };
+        return field;
       }
       if (config.key === 'dailyManpower' && companyId === 'Automat Irrigation' && field.name === 'departmentProduction') {
-        return { ...field, label: 'DEPARTMENT (Direct & IN- Direct Manpower)' };
+        return field;
       }
       return loanHeadingLabels[field.name]
         ? { ...field, label: loanHeadingLabels[field.name] }
@@ -1362,7 +1362,7 @@ const uploadDoc = async (record, file) => {
     const irrigationGroups = config.key === 'dailyManpower' && companyId === 'Automat Irrigation'
       ? config.columnGroups.map((group, index) => ({
           ...group,
-          title: index === 0 ? 'Direct Manpower' : 'IN-Direct Manpower',
+          title: index === 0 ? 'Direct Manpower' : 'Indirect Manpower',
           filterValue: index === 0 ? 'Direct Manpower' : 'IN-Direct Manpower',
         }))
       : null;
@@ -1847,7 +1847,7 @@ const uploadDoc = async (record, file) => {
                     const matching = groupRows.filter((row) => row.department === department);
                     return matching.length ? matching : [{ id: `irrigation-direct-${index}`, department, __preset: true }];
                   }),
-                  { id: 'irrigation-indirect-heading', __section: true, section: 'IN-Direct Manpower' },
+                  { id: 'irrigation-indirect-heading', __section: true, section: 'Indirect Manpower' },
                   ...IRRIGATION_INDIRECT_MANPOWER_DEPARTMENTS.flatMap((department, index) => {
                     const matching = groupRows.filter((row) => row.department === department);
                     return matching.length ? matching : [{ id: `irrigation-indirect-${index}`, department, __preset: true }];

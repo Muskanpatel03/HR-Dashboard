@@ -122,38 +122,23 @@ export default function ManpowerHub({
     return [...totalsByPeriod.values()].sort((a, b) => b.period.localeCompare(a.period));
   }, [dailyRecords, companyId, allowedCompanies, selectedDailyDate]);
 
-  const irrigationDepartmentTotals = useMemo(() => {
+  const irrigationDailyTotals = useMemo(() => {
     if (companyId !== 'Automat Irrigation') return [];
     const totals = new Map();
-    const months = new Set();
     dailyRecords.forEach((record) => {
       if (record.company !== 'Automat Irrigation') return;
       const date = String(record.date || '').slice(0, 10);
       const department = String(record.departmentProduction || '').trim();
       if (!date || !department) return;
-      const month = date.slice(0, 7);
-      months.add(month);
-      const key = `${month}:${department}`;
-      const row = totals.get(key) || {
-        month,
-        department,
-        direct: 0,
-        indirect: 0,
-      };
-      const headcount = (Number(record.dayShift) || 0) + (Number(record.nightShift) || 0);
-      if (record.departmentType === 'Direct Manpower') row.direct += headcount;
-      else if (record.departmentType === 'IN-Direct Manpower') row.indirect += headcount;
+      const key = `${date}:${department}`;
+      const row = totals.get(key) || { date, department, direct: 0, indirect: 0 };
+      const count = (Number(record.dayShift) || 0) + (Number(record.nightShift) || 0);
+      if (record.departmentType === 'Direct Manpower') row.direct += count;
+      else if (record.departmentType === 'IN-Direct Manpower') row.indirect += count;
       totals.set(key, row);
     });
-    const departmentOrder = [
-      ...IRRIGATION_DIRECT_MANPOWER_DEPARTMENTS,
-      ...IRRIGATION_INDIRECT_MANPOWER_DEPARTMENTS,
-    ];
-    return [...months].sort((a, b) => b.localeCompare(a)).flatMap((month) =>
-      departmentOrder.map((department) => totals.get(`${month}:${department}`) || {
-        month, department, direct: 0, indirect: 0,
-      })
-    );
+    const order = [...IRRIGATION_DIRECT_MANPOWER_DEPARTMENTS, ...IRRIGATION_INDIRECT_MANPOWER_DEPARTMENTS];
+    return [...totals.values()].sort((a, b) => b.date.localeCompare(a.date) || order.indexOf(a.department) - order.indexOf(b.department));
   }, [dailyRecords, companyId]);
 
   if (!canViewManpower) return null;
@@ -198,46 +183,28 @@ export default function ManpowerHub({
         {companyId === 'Automat Irrigation' && (
           <section className="overflow-x-auto rounded" style={{ background: C.card, border: `1px solid ${C.line}` }}>
             <div className="px-4 py-3" style={{ borderBottom: `1px solid ${C.line}` }}>
-              <h2 className="text-sm font-semibold" style={{ color: C.ink }}>Irrigation Total Manpower by Department</h2>
-              <p className="mt-1 text-xs" style={{ color: C.ink2 }}>Automatically summed from Daily Manpower entries.</p>
+              <h2 className="text-sm font-semibold" style={{ color: C.ink }}>Irrigation Total Manpower by Day and Department</h2>
+              <p className="mt-1 text-xs" style={{ color: C.ink2 }}>Daily totals are automatically summed from Daily Manpower entries.</p>
             </div>
             <table className="w-full text-sm">
               <thead>
                 <tr style={{ color: C.ink2, background: C.paper }}>
-                  {['Month', 'DEPARTMENT (Direct & IN- Direct Manpower)', 'Total Manpower from Daily Entries'].map((label) => (
+                  {['Date', 'Department', 'Direct Manpower', 'Indirect Manpower', 'Total Manpower'].map((label) => (
                     <th key={label} className="px-4 py-2 text-left font-medium">{label}</th>
                   ))}
                 </tr>
               </thead>
               <tbody>
-                {irrigationDepartmentTotals.length ? [...new Set(irrigationDepartmentTotals.map((row) => row.month))].map((month) => (
-                  <React.Fragment key={month}>
-                    <tr style={{ background: C.paper, fontWeight: 600, color: C.ink }}>
-                      <td colSpan="3" className="px-4 py-2">{new Date(`${month}-01T00:00:00`).toLocaleDateString('en', { month: 'long', year: 'numeric' })}</td>
-                    </tr>
-                    <tr style={{ background: C.card, fontWeight: 600, color: C.ink2 }}>
-                      <td colSpan="3" className="px-4 py-2">Direct Manpower</td>
-                    </tr>
-                    {irrigationDepartmentTotals.filter((row) => row.month === month).slice(0, IRRIGATION_DIRECT_MANPOWER_DEPARTMENTS.length).map((row) => (
-                      <tr key={`${row.month}:${row.department}`} style={{ borderTop: `1px solid ${C.line}`, color: C.ink }}>
-                        <td className="px-4 py-2" />
-                        <td className="px-4 py-2">{row.department}</td>
-                        <td className="px-4 py-2">{row.direct.toLocaleString('en-IN')}</td>
-                      </tr>
-                    ))}
-                    <tr style={{ background: C.card, fontWeight: 600, color: C.ink2 }}>
-                      <td colSpan="3" className="px-4 py-2">IN-Direct Manpower</td>
-                    </tr>
-                    {irrigationDepartmentTotals.filter((row) => row.month === month).slice(IRRIGATION_DIRECT_MANPOWER_DEPARTMENTS.length).map((row) => (
-                      <tr key={`${row.month}:${row.department}`} style={{ borderTop: `1px solid ${C.line}`, color: C.ink }}>
-                        <td className="px-4 py-2" />
-                        <td className="px-4 py-2">{row.department}</td>
-                        <td className="px-4 py-2">{row.indirect.toLocaleString('en-IN')}</td>
-                      </tr>
-                    ))}
-                  </React.Fragment>
+                {irrigationDailyTotals.length ? irrigationDailyTotals.map((row) => (
+                  <tr key={`${row.date}:${row.department}`} style={{ borderTop: `1px solid ${C.line}`, color: C.ink }}>
+                    <td className="px-4 py-2">{row.date}</td>
+                    <td className="px-4 py-2">{row.department}</td>
+                    <td className="px-4 py-2">{row.direct.toLocaleString('en-IN')}</td>
+                    <td className="px-4 py-2">{row.indirect.toLocaleString('en-IN')}</td>
+                    <td className="px-4 py-2 font-semibold">{(row.direct + row.indirect).toLocaleString('en-IN')}</td>
+                  </tr>
                 )) : (
-                  <tr><td colSpan="3" className="px-4 py-4 text-center" style={{ color: C.ink2 }}>Daily Manpower entries for Automat Irrigation will appear here automatically.</td></tr>
+                  <tr><td colSpan="5" className="px-4 py-4 text-center" style={{ color: C.ink2 }}>Daily Manpower entries for Automat Irrigation will appear here automatically.</td></tr>
                 )}
               </tbody>
             </table>
@@ -253,7 +220,7 @@ export default function ManpowerHub({
                 {[
                   'Month', 'Company', 'Recorded Days',
                   companyId === 'Automat Irrigation' ? 'Direct Manpower Monthly Sum' : 'Production Monthly Sum',
-                  companyId === 'Automat Irrigation' ? 'IN-Direct Manpower Monthly Sum' : 'Non-Production Monthly Sum',
+                  companyId === 'Automat Irrigation' ? 'Indirect Manpower Monthly Sum' : 'Non-Production Monthly Sum',
                   ...(companyId === 'Automat Irrigation' ? [] : ['Monthly Total']),
                 ].map((label) => (
                   <th key={label} className="px-4 py-2 text-left font-medium">{label}</th>
@@ -282,7 +249,7 @@ export default function ManpowerHub({
         <section className="overflow-x-auto rounded" style={{ background: C.card, border: `1px solid ${C.line}` }}>
           <div className="px-4 py-3" style={{ borderBottom: `1px solid ${C.line}` }}>
             <h2 className="text-sm font-semibold" style={{ color: C.ink }}>
-              {companyId === 'Automat Irrigation' ? 'Daily Direct and IN-Direct Manpower Totals' : 'Daily Production and Non-Production Totals'}
+              {companyId === 'Automat Irrigation' ? 'Daily Direct and Indirect Manpower Totals' : 'Daily Production and Non-Production Totals'}
             </h2>
           </div>
           <div style={{ maxHeight: 300, overflowY: 'auto' }}>
@@ -292,7 +259,7 @@ export default function ManpowerHub({
                   {[
                     selectedDailyDate ? 'Date' : 'Month',
                     companyId === 'Automat Irrigation' ? 'Direct Manpower Total' : 'Production Total',
-                    companyId === 'Automat Irrigation' ? 'IN-Direct Manpower Total' : 'Non-Production Total',
+                    companyId === 'Automat Irrigation' ? 'Indirect Manpower Total' : 'Non-Production Total',
                     ...(companyId === 'Automat Irrigation' ? [] : [selectedDailyDate ? 'Daily Manpower Total' : 'Monthly Manpower Total']),
                   ].map((label) => (
                     <th key={label} className="px-4 py-2 text-left font-medium">{label}</th>

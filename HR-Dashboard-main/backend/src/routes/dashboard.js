@@ -272,8 +272,10 @@ router.get('/', async (req, res) => {
     // Any other period -> unchanged: the latest day in the period.
     const dailyManpowerRecordsSql = range === 'selectedMonth'
       ? `(SELECT COALESCE(json_agg(month_row), '[]'::json) FROM (
-          SELECT 'avg/day · ' || to_char(SUM(day_shift + night_shift), 'FM999,999,999') || ' total · ' || COUNT(*) || ' days' AS date,
+          SELECT to_char(MIN(day), 'YYYY-MM') AS date,
                  'All Departments' AS "departmentProduction",
+                 ROUND(AVG(direct)) AS direct, ROUND(AVG(indirect)) AS indirect,
+                 SUM(direct) AS "directMonthTotal", SUM(indirect) AS "indirectMonthTotal",
                  ROUND(AVG(fixed_manpower)) AS "fixedManpower",
                  ROUND(AVG(day_shift)) AS "dayShift",
                  ROUND(AVG(night_shift)) AS "nightShift",
@@ -288,7 +290,9 @@ router.get('/', async (req, res) => {
                    COALESCE(SUM(day_shift), 0) AS day_shift,
                    COALESCE(SUM(night_shift), 0) AS night_shift,
                    COALESCE(SUM(absent), 0) AS absent,
-                   COALESCE(SUM(double_shift), 0) AS double_shift
+                   COALESCE(SUM(double_shift), 0) AS double_shift,
+                   COALESCE(SUM(CASE WHEN department_type = 'Direct Manpower' THEN day_shift + night_shift ELSE 0 END), 0) AS direct,
+                   COALESCE(SUM(CASE WHEN department_type = 'IN-Direct Manpower' THEN day_shift + night_shift ELSE 0 END), 0) AS indirect
             FROM daily_manpower WHERE ${scoped(perm.manpower, filters.daily)}
             GROUP BY date
           ) per_day
@@ -297,6 +301,8 @@ router.get('/', async (req, res) => {
       : `(SELECT COALESCE(json_agg(latest_row), '[]'::json) FROM (
           SELECT to_char(date, 'YYYY-MM-DD') AS date,
                  'All Departments' AS "departmentProduction",
+                 COALESCE(SUM(CASE WHEN department_type = 'Direct Manpower' THEN day_shift + night_shift ELSE 0 END), 0) AS direct,
+                 COALESCE(SUM(CASE WHEN department_type = 'IN-Direct Manpower' THEN day_shift + night_shift ELSE 0 END), 0) AS indirect,
                  COALESCE(SUM(fixed_manpower), 0) AS "fixedManpower",
                  COALESCE(SUM(day_shift), 0) AS "dayShift",
                  COALESCE(SUM(night_shift), 0) AS "nightShift",
@@ -307,7 +313,21 @@ router.get('/', async (req, res) => {
           GROUP BY date ORDER BY date DESC LIMIT 1
         ) latest_row)`;
     const compactSql = `
-      WITH mp AS (
+      WITH hc_snapshots AS (
+        SELECT company,
+               COALESCE(as_of_date, date_of_usage) AS snapshot_date,
+               MAX(total_coupons_purchased) AS purchased,
+               MAX(total_coupons_available) AS available
+        FROM healthcheck
+        WHERE ${scoped(perm.healthcheck, filters.healthcheck)}
+        GROUP BY company, COALESCE(as_of_date, date_of_usage)
+      ),
+      hc_latest AS (
+        SELECT DISTINCT ON (company) company, purchased, available
+        FROM hc_snapshots
+        ORDER BY company, snapshot_date DESC NULLS LAST
+      ),
+      mp AS (
         SELECT direct_count, indirect_count, planned_direct_count, planned_indirect_count, entry_date,
                COALESCE(to_char(entry_date, 'YYYY-MM'), month) AS ym
         FROM manpower WHERE ${scoped(perm.manpower, filters.manpower)}
@@ -350,7 +370,8 @@ router.get('/', async (req, res) => {
         (SELECT COUNT(*) FROM separation WHERE ${scoped(perm.separation, filters.separation)} AND LOWER(COALESCE(exit, '')) <> 'no') AS separation_count,
         (SELECT json_build_object(
           'count', COUNT(*),
-          'averageParticipation', COALESCE(ROUND(AVG(CASE WHEN eligible_employees > 0 THEN participants * 100.0 / eligible_employees ELSE 0 END)), 0)
+          'participants', COALESCE(SUM(participants), 0),
+          'eligible', COALESCE(SUM(eligible_employees), 0)
         ) FROM engagement WHERE ${scoped(perm.engagement, filters.engagement)}) AS engagement,
         (SELECT COUNT(*) FROM training WHERE ${scoped(perm.training, filters.training)}) AS training_count,
         (SELECT json_build_object(
@@ -360,9 +381,9 @@ router.get('/', async (req, res) => {
         ) FROM retirement WHERE ${scoped(perm.retirement)}) AS retirement,
         (SELECT COUNT(*) FROM retirement WHERE ${scoped(perm.retirement, filters.retirement)}) AS retirement_count,
         (SELECT json_build_object(
-          'purchased', COALESCE(SUM(total_coupons_purchased), 0),
-          'available', COALESCE(SUM(total_coupons_available), 0)
-        ) FROM healthcheck WHERE ${scoped(perm.healthcheck, filters.healthcheck)}) AS healthcheck,
+          'purchased', COALESCE(SUM(purchased), 0),
+          'available', COALESCE(SUM(available), 0)
+        ) FROM hc_latest) AS healthcheck,
         (SELECT COALESCE(json_agg(json_build_object(
           'unit', COALESCE(unit, '—'),
           'budget', budget,
@@ -402,6 +423,10 @@ router.get('/', async (req, res) => {
       const plannedManpower = Number(manpower.plannedDirect || 0) + Number(manpower.plannedIndirect || 0);
       const healthcheckPurchased = Number(healthcheck.purchased || 0);
       const healthcheckUsed = Math.max(0, healthcheckPurchased - Number(healthcheck.available || 0));
+      const attendanceAbsentDays = Number(attendance.absent || 0);
+      const attendanceEmployeeDays = Number(attendance.available || 0);
+      const engagementParticipants = Number(engagement.participants || 0);
+      const engagementEligibleEmployees = Number(engagement.eligible || 0);
       const units = Number(electricity.units || 0);
       const solar = Number(electricity.solar || 0);
       return res.json({
@@ -420,20 +445,26 @@ router.get('/', async (req, res) => {
           candidatesInPipeline: Number(recruitment.candidates || 0),
           newJoiners: Number(summary.hiring?.joined || 0),
           separations: Number(summary.separation_count || 0),
-          absenteeism: Number(attendance.available) > 0 ? Number(((Number(attendance.absent || 0) / Number(attendance.available)) * 100).toFixed(2)) : 0,
+          absenteeism: attendanceEmployeeDays > 0 ? Number(((attendanceAbsentDays / attendanceEmployeeDays) * 100).toFixed(2)) : 0,
+          attendanceAbsentDays,
+          attendanceEmployeeDays,
           alreadyRetired: Number(retirement.alreadyRetired || 0),
           futureRetirements: Number(retirement.futureRetirements || 0),
           retiringNext12Months: Number(retirement.retiringNext12Months || 0),
           retirementsInPeriod: Number(summary.retirement_count || 0),
           electricityCost: Number(electricity.cost || 0),
           solarShare: pct(solar, units + solar),
+          electricityUnits: units,
+          solarGeneration: solar,
           canteenCost: Number(summary.canteen_cost || 0),
           healthcheckPurchased,
           healthcheckAvailable: Number(healthcheck.available || 0),
           healthcheckUsed,
           healthcheckUsedPct: pct(healthcheckUsed, healthcheckPurchased),
           engagementCount: Number(engagement.count || 0),
-          avgParticipation: Number(engagement.averageParticipation || 0),
+          engagementParticipants,
+          engagementEligibleEmployees,
+          avgParticipation: engagementEligibleEmployees > 0 ? pct(engagementParticipants, engagementEligibleEmployees) : 0,
           trainingsCount: Number(summary.training_count || 0),
         },
         dailyManpowerRecords: summary.daily_manpower_records || [],
@@ -499,7 +530,7 @@ router.get('/', async (req, res) => {
       q(
         perm.manpower,
         `
-        SELECT date, department_production, fixed_manpower,
+        SELECT date, department_type, department_production, fixed_manpower,
                day_shift, night_shift, absent, double_shift
         FROM daily_manpower
         WHERE ${whereFor(range, 'date', year, requestedDate)}
@@ -616,11 +647,14 @@ router.get('/', async (req, res) => {
       q(
         perm.healthcheck,
         `
-        SELECT
-          COALESCE(SUM(total_coupons_purchased), 0) AS total_coupons_purchased,
-          COALESCE(SUM(total_coupons_available), 0) AS total_coupons_available
+        SELECT company,
+          COALESCE(as_of_date, date_of_usage) AS snapshot_date,
+          MAX(total_coupons_purchased) AS total_coupons_purchased,
+          MAX(total_coupons_available) AS total_coupons_available
         FROM healthcheck
         WHERE ${whereFor(range, 'date_of_usage', year, requestedDate, { monthGranularity: range === 'selectedMonth' })}
+        GROUP BY company, COALESCE(as_of_date, date_of_usage)
+        ORDER BY company, snapshot_date DESC NULLS LAST
         `
       ),
 
@@ -833,6 +867,8 @@ router.get('/', async (req, res) => {
         date,
         fullDate: date,
         departmentProduction: 'All Departments',
+        direct: 0,
+        indirect: 0,
         fixedManpower: 0,
         dayShift: 0,
         nightShift: 0,
@@ -844,6 +880,8 @@ router.get('/', async (req, res) => {
       record.dayShift += Number(row.day_shift) || 0;
       record.nightShift += Number(row.night_shift) || 0;
       record.total += (Number(row.day_shift) || 0) + (Number(row.night_shift) || 0);
+      if (row.department_type === 'Direct Manpower') record.direct += (Number(row.day_shift) || 0) + (Number(row.night_shift) || 0);
+      else if (row.department_type === 'IN-Direct Manpower') record.indirect += (Number(row.day_shift) || 0) + (Number(row.night_shift) || 0);
       record.absent += Number(row.absent) || 0;
       record.doubleShift += Number(row.double_shift) || 0;
       dailyManpowerByDate.set(date, record);
@@ -1105,19 +1143,23 @@ router.get('/', async (req, res) => {
     // HEALTH CHECK
     // =========================================================
 
-    const hcRow = healthcheck.rows[0];
-
-    const healthcheckPurchased = hcRow
-      ? Number(
-          hcRow.total_coupons_purchased
-        ) || 0
-      : 0;
-
-    const healthcheckAvailable = hcRow
-      ? Number(
-          hcRow.total_coupons_available
-        ) || 0
-      : 0;
+    const latestHealthcheckByCompany = new Map();
+    healthcheck.rows.forEach((row) => {
+      const company = row.company || '';
+      const existing = latestHealthcheckByCompany.get(company);
+      const snapshotDate = String(row.snapshot_date || '');
+      if (!existing || snapshotDate > String(existing.snapshotDate || '')) {
+        latestHealthcheckByCompany.set(company, {
+          snapshotDate,
+          purchased: Number(row.total_coupons_purchased) || 0,
+          available: Number(row.total_coupons_available) || 0,
+        });
+      }
+    });
+    const healthcheckPurchased = [...latestHealthcheckByCompany.values()]
+      .reduce((sum, row) => sum + row.purchased, 0);
+    const healthcheckAvailable = [...latestHealthcheckByCompany.values()]
+      .reduce((sum, row) => sum + row.available, 0);
 
     const healthcheckUsed =
       Math.max(

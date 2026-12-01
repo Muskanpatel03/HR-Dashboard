@@ -784,8 +784,8 @@ export default function App() {
                 }
                 if (sectionKey === 'dailyManpower') setManpowerInitialTab('daily');
                 if (sectionKey === 'manpower') setManpowerInitialTab('total');
-                if (['recruitment', 'hiring', 'separation'].includes(sectionKey)) {
-                  setRecruitmentInitialTab(sectionKey);
+                if (['recruitment', 'openPositions', 'hiring', 'separation'].includes(sectionKey)) {
+                  setRecruitmentInitialTab(sectionKey === 'openPositions' ? 'recruitment' : sectionKey);
                   handleNavigation('recruitment');
                   return;
                 }

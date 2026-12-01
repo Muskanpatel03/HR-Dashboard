@@ -505,7 +505,7 @@ export const DAILY_MANPOWER_CONFIG = {
     {
       name: 'departmentType', label: 'Department Type', type: 'select',
       optionsFor: (values) => values.company === 'Automat Irrigation'
-        ? ['Direct Manpower', 'IN-Direct Manpower']
+        ? ['Direct Manpower', { value: 'IN-Direct Manpower', label: 'Indirect Manpower' }]
         : ['Production', 'Non-Production'],
     },
     {
