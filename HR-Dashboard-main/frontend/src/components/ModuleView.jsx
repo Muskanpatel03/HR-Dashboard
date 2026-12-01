@@ -2350,7 +2350,9 @@ const removeTitle = "Remove PDF";
                                 {field.name === config.totalLabelField || (!config.totalLabelField && fieldIndex === 0)
                                   ? "Total"
                                   : field.type === "number"
-                                    ? field.noSum
+                                    ? field.total
+                                      ? Number(field.total(groupRows) || 0).toLocaleString("en-IN", { maximumFractionDigits: 2 })
+                                      : field.noSum
                                       ? field.currency
                                         ? fmtMoney(weightedAvg(groupRows, field))
                                         : weightedAvg(groupRows, field).toLocaleString("en-IN", { maximumFractionDigits: 2 })

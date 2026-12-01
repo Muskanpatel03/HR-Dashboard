@@ -70,6 +70,25 @@ export const RECRUITMENT_STAGES = [
   'Interviewed', 'Selected', 'Offer', 'Joined', 'Rejected', 'Not Joined',
 ];
 
+const latestHealthcheckSnapshotRows = (rows) => {
+  const latestByCompany = new Map();
+  rows.forEach((row) => {
+    const company = String(row.company || '');
+    const current = latestByCompany.get(company);
+    const snapshotDate = String(row.asOfDate || row.dateOfUsage || '');
+    const usageDate = String(row.dateOfUsage || '');
+    if (!current || snapshotDate > current.snapshotDate ||
+      (snapshotDate === current.snapshotDate && usageDate > current.usageDate) ||
+      (snapshotDate === current.snapshotDate && usageDate === current.usageDate && Number(row.id || 0) > Number(current.row.id || 0))) {
+      latestByCompany.set(company, { row, snapshotDate, usageDate });
+    }
+  });
+  return [...latestByCompany.values()].map(({ row }) => row);
+};
+
+const totalLatestHealthcheckField = (fieldName) => (rows) => latestHealthcheckSnapshotRows(rows)
+  .reduce((total, row) => total + (Number(row[fieldName]) || 0), 0);
+
 // Master Department list — used everywhere a "Department" dropdown appears.
 export const DEPARTMENTS = [
   'ACCOUNT & FINANCE', 'ADMIN', 'CEO OFFICE',
@@ -269,6 +288,7 @@ export const MODULES = [
   icon: HeartPulse,
   showTotals: true,
   wrapHeaders: true,
+  monthFilterField: 'dateOfUsage',
 
   fields: [
     {
@@ -306,12 +326,14 @@ export const MODULES = [
     {
       name: 'totalCouponsPurchased',
       label: 'Total No. Coupons Purchased',
-      type: 'number'
+      type: 'number',
+      total: totalLatestHealthcheckField('totalCouponsPurchased'),
     },
     {
       name: 'totalCouponsAvailable',
       label: 'Total No. of Coupons Available',
-      type: 'number'
+      type: 'number',
+      total: totalLatestHealthcheckField('totalCouponsAvailable'),
     },
     {
       name: 'couponsAvailableHO',
