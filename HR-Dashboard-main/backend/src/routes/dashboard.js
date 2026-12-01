@@ -307,11 +307,17 @@ router.get('/', async (req, res) => {
                    COALESCE(SUM(absent), 0) AS absent,
                    COALESCE(SUM(double_shift), 0) AS double_shift,
                    COALESCE(SUM(CASE WHEN
-                     (company = 'Automat Irrigation' AND LOWER(COALESCE(department_production, '')) = ANY(${IRRIGATION_DIRECT_DEPARTMENTS_SQL})) OR
+                     (company = 'Automat Irrigation' AND (
+                       LOWER(COALESCE(department_production, '')) = ANY(${IRRIGATION_DIRECT_DEPARTMENTS_SQL}) OR
+                       (LOWER(COALESCE(department_production, '')) <> ALL(${IRRIGATION_DIRECT_DEPARTMENTS_SQL}) AND LOWER(COALESCE(department_production, '')) <> ALL(${IRRIGATION_INDIRECT_DEPARTMENTS_SQL}) AND department_type = 'Direct Manpower')
+                     )) OR
                      (COALESCE(company, '') <> 'Automat Irrigation' AND department_type = 'Direct Manpower')
                      THEN day_shift + night_shift ELSE 0 END), 0) AS direct,
                    COALESCE(SUM(CASE WHEN
-                     (company = 'Automat Irrigation' AND LOWER(COALESCE(department_production, '')) = ANY(${IRRIGATION_INDIRECT_DEPARTMENTS_SQL})) OR
+                     (company = 'Automat Irrigation' AND (
+                       LOWER(COALESCE(department_production, '')) = ANY(${IRRIGATION_INDIRECT_DEPARTMENTS_SQL}) OR
+                       (LOWER(COALESCE(department_production, '')) <> ALL(${IRRIGATION_DIRECT_DEPARTMENTS_SQL}) AND LOWER(COALESCE(department_production, '')) <> ALL(${IRRIGATION_INDIRECT_DEPARTMENTS_SQL}) AND department_type = 'IN-Direct Manpower')
+                     )) OR
                      (COALESCE(company, '') <> 'Automat Irrigation' AND department_type = 'IN-Direct Manpower')
                      THEN day_shift + night_shift ELSE 0 END), 0) AS indirect
             FROM daily_manpower WHERE ${scoped(perm.manpower, filters.daily)}
@@ -323,11 +329,17 @@ router.get('/', async (req, res) => {
           SELECT to_char(date, 'YYYY-MM-DD') AS date,
                  'All Departments' AS "departmentProduction",
                  COALESCE(SUM(CASE WHEN
-                   (company = 'Automat Irrigation' AND LOWER(COALESCE(department_production, '')) = ANY(${IRRIGATION_DIRECT_DEPARTMENTS_SQL})) OR
+                   (company = 'Automat Irrigation' AND (
+                     LOWER(COALESCE(department_production, '')) = ANY(${IRRIGATION_DIRECT_DEPARTMENTS_SQL}) OR
+                     (LOWER(COALESCE(department_production, '')) <> ALL(${IRRIGATION_DIRECT_DEPARTMENTS_SQL}) AND LOWER(COALESCE(department_production, '')) <> ALL(${IRRIGATION_INDIRECT_DEPARTMENTS_SQL}) AND department_type = 'Direct Manpower')
+                   )) OR
                    (COALESCE(company, '') <> 'Automat Irrigation' AND department_type = 'Direct Manpower')
                    THEN day_shift + night_shift ELSE 0 END), 0) AS direct,
                  COALESCE(SUM(CASE WHEN
-                   (company = 'Automat Irrigation' AND LOWER(COALESCE(department_production, '')) = ANY(${IRRIGATION_INDIRECT_DEPARTMENTS_SQL})) OR
+                   (company = 'Automat Irrigation' AND (
+                     LOWER(COALESCE(department_production, '')) = ANY(${IRRIGATION_INDIRECT_DEPARTMENTS_SQL}) OR
+                     (LOWER(COALESCE(department_production, '')) <> ALL(${IRRIGATION_DIRECT_DEPARTMENTS_SQL}) AND LOWER(COALESCE(department_production, '')) <> ALL(${IRRIGATION_INDIRECT_DEPARTMENTS_SQL}) AND department_type = 'IN-Direct Manpower')
+                   )) OR
                    (COALESCE(company, '') <> 'Automat Irrigation' AND department_type = 'IN-Direct Manpower')
                    THEN day_shift + night_shift ELSE 0 END), 0) AS indirect,
                  COALESCE(SUM(fixed_manpower), 0) AS "fixedManpower",
@@ -913,6 +925,8 @@ router.get('/', async (req, res) => {
       if (row.company === 'Automat Irrigation') {
         if (IRRIGATION_DIRECT_DEPARTMENTS.has(departmentKey)) record.direct += headcount;
         else if (IRRIGATION_INDIRECT_DEPARTMENTS.has(departmentKey)) record.indirect += headcount;
+        else if (row.department_type === 'Direct Manpower') record.direct += headcount;
+        else if (row.department_type === 'IN-Direct Manpower') record.indirect += headcount;
       } else if (row.department_type === 'Direct Manpower') {
         record.direct += headcount;
       } else if (row.department_type === 'IN-Direct Manpower') {

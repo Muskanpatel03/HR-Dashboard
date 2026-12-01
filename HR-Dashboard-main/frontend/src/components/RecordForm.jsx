@@ -34,10 +34,32 @@ export default function RecordForm({ config, values, setValues, onCancel, onSubm
             const f = config.key === 'dailyManpower' && values.company === 'Smith' && originalField.name === 'dayShift'
               ? { ...originalField, label: 'Shift' }
               : originalField;
+            const fieldIdentity = `${f.name || ''} ${f.label || ''}`.toLowerCase();
+            const isDepartmentField = /department/.test(fieldIdentity) && !/department\s*type/.test(fieldIdentity);
+            const isDesignationField = /designation/.test(fieldIdentity);
+            const fieldOptions = f.optionsFor ? f.optionsFor(values) : (f.options || []);
             return (
               <div key={f.name} className="record-entry-field">
                 <label className="record-entry-label" style={{ color: C.ink2, fontSize: 11.5 }}>{f.label}</label>
-                {f.type === 'select' ? (
+                {(isDepartmentField && f.type === 'select') || isDesignationField ? (
+                  <>
+                    <input
+                      type="text"
+                      value={values[f.name] || ''}
+                      onChange={(e) => set(f.name, e.target.value)}
+                      list={`custom-options-${config.key}-${f.name}`}
+                      className="record-entry-control w-full mt-1 px-2.5 py-1.5 text-sm rounded"
+                      style={{ border: `1px solid ${C.line}` }}
+                      placeholder={`Choose or type a ${isDesignationField ? 'designation' : 'department'}`}
+                    />
+                    <datalist id={`custom-options-${config.key}-${f.name}`}>
+                      {fieldOptions.map((option) => {
+                        const optionValue = typeof option === 'object' ? option.value : option;
+                        return <option key={optionValue} value={optionValue} />;
+                      })}
+                    </datalist>
+                  </>
+                ) : f.type === 'select' ? (
                   <select
                     value={values[f.name] || ''}
                     onChange={(e) => set(

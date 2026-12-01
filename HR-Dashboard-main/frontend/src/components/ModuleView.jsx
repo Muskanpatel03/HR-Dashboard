@@ -1195,9 +1195,15 @@ const uploadDoc = async (record, file) => {
       const row = countsByDepartment.get(department) || { directCount: 0, indirectCount: 0 };
       if (IRRIGATION_DIRECT_MANPOWER_DEPARTMENTS.includes(department)) row.directCount += count;
       else if (IRRIGATION_INDIRECT_MANPOWER_DEPARTMENTS.includes(department)) row.indirectCount += count;
+      else if (record.departmentType === 'Direct Manpower') row.directCount += count;
+      else if (record.departmentType === 'IN-Direct Manpower') row.indirectCount += count;
       countsByDepartment.set(department, row);
     });
-    const departments = [...IRRIGATION_DIRECT_MANPOWER_DEPARTMENTS, ...IRRIGATION_INDIRECT_MANPOWER_DEPARTMENTS];
+    const departments = [...new Set([
+      ...IRRIGATION_DIRECT_MANPOWER_DEPARTMENTS,
+      ...IRRIGATION_INDIRECT_MANPOWER_DEPARTMENTS,
+      ...countsByDepartment.keys(),
+    ])];
     const latestMonth = latestDate.slice(0, 7);
     return departments.map((department) => {
       const previous = records
@@ -1900,6 +1906,12 @@ const uploadDoc = async (record, file) => {
                     const matching = groupRows.filter((row) => row.departmentProduction === department);
                     return matching.length ? matching : [{ id: `preset-${group.companyFilter || group.filterValue}-${index}`, departmentProduction: department, __preset: true }];
                   })
+                  .concat(groupRows
+                    .filter((row) => !DAILY_MANPOWER_CONFIG.fields
+                      .find((field) => field.name === "departmentProduction")
+                      .optionsFor({ company: groupCompany, departmentType: group.filterValue })
+                      .some((department) => department.toLowerCase() === String(row.departmentProduction || '').toLowerCase()))
+                  )
               : groupRows;
               const showActions = canEditRows || (canDelete && (!periodField || period === "Monthly"));
             const selectableIds = rowsToRender

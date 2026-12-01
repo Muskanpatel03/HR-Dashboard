@@ -173,8 +173,16 @@ export default function ExcelImport({ config, companyId, onClose, onImported }) 
             record.departmentProduction = nonProductionDepartment;
             record.departmentType = 'Non-Production';
           } else {
-            failures.push({ row: i + 2, message: 'Department does not match a predefined Daily Manpower department.' });
-            continue;
+            const suppliedType = String(record.departmentType || '').trim();
+            const validTypes = record.company === 'Automat Irrigation'
+              ? ['Direct Manpower', 'IN-Direct Manpower']
+              : ['Production', 'Non-Production'];
+            if (validTypes.includes(suppliedType)) {
+              record.departmentProduction = String(record.departmentProduction).trim();
+            } else {
+              failures.push({ row: i + 2, message: 'Custom departments need a Department Type value so manpower is counted in the correct group.' });
+              continue;
+            }
           }
         }
         validRows.push({ row: i + 2, record });
