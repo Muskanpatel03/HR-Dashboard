@@ -103,20 +103,23 @@ export const DEPARTMENTS = [
 ];
 
 export const IRRIGATION_DIRECT_MANPOWER_DEPARTMENTS = [
-  'Assembly', 'Moulding', 'PVC Tube (Extrusion)', 'Sand Media Filter',
+  'Assembly', 'Moulding', 'PVC Tube',
 ];
 
 export const IRRIGATION_INDIRECT_MANPOWER_DEPARTMENTS = [
-  'Tool Room', 'Staff', 'Operation/Production', 'QA office worker / Lab worker/PMG',
-  'Store', 'Dispatch', 'Export', 'Warehouse', 'Maintenance', 'Lift Operator',
-  'Civil', 'NPD', 'Project', 'Sales & Logistic', 'Purchase', 'Account',
-  'Housekeeping', 'Pantry', 'Admin', 'Driver', 'Gardner', 'Canteen',
-  'Naps Supervisor', 'Security',
+  'Accounts', 'Civil', 'Dispatch', 'Export', 'HR & Admin', 'IOT', 'IT', 'Maintenance',
+  'Management', 'NPD', 'Operation', 'PPC', 'Production', 'Project', 'Purchase', 'Quality',
+  'Roto Moulding', 'Sales & Logistic', 'Store', 'Supporting Staff', 'ToolRoom', 'Ware House',
 ];
 const IRRIGATION_MANPOWER_DEPARTMENTS = [
-  ...IRRIGATION_DIRECT_MANPOWER_DEPARTMENTS,
-  ...IRRIGATION_INDIRECT_MANPOWER_DEPARTMENTS,
+  'Accounts', 'Assembly', 'Civil', 'Dispatch', 'Export', 'HR & Admin', 'IOT', 'IT',
+  'Maintenance', 'Management', 'Moulding', 'NPD', 'Operation', 'PPC', 'Production',
+  'Project', 'Purchase', 'PVC Tube', 'Quality', 'Roto Moulding', 'Sales & Logistic',
+  'Store', 'Supporting Staff', 'ToolRoom', 'Ware House',
 ];
+const departmentOptionsForCompany = (values) => values.company === 'Automat Irrigation'
+  ? IRRIGATION_MANPOWER_DEPARTMENTS
+  : DEPARTMENTS;
 
 // Master Designation list — used for the Designation dropdown (User Management).
 export const DESIGNATIONS = [
@@ -184,7 +187,10 @@ export const MODULES = [
    { key: 'manpower', label: 'Manpower', icon: Factory, showTotals: true, wrapHeaders: true, fields: [
     { name: 'month', label: 'Month', type: 'month' },
   { name: 'entryDate', label: 'Specific Day', type: 'date' },
-      { name: 'location', label: 'Location', type: 'text' },
+      {
+        name: 'location', label: 'Location', type: 'text',
+        optionsFor: (values) => values.company === 'Automat Irrigation' ? ['Irrigation/Haridwar'] : [],
+      },
     {
       name: 'department', label: 'Department', type: 'select',
       optionsFor: (values) => values.company === 'Automat Irrigation'
@@ -205,7 +211,7 @@ export const MODULES = [
     { name: 'numberOfPositions', label: 'No. of Open Positions', type: 'number' },
     { name: 'remarks', label: 'Remarks', type: 'text' },
     { name: 'month', label: 'Month', type: 'month' },
-    { name: 'department', label: 'Department', type: 'select', options: DEPARTMENTS },
+    { name: 'department', label: 'Department', type: 'select', optionsFor: departmentOptionsForCompany },
     { name: 'location', label: 'Location', type: 'text' },
     { name: 'shortlisted', label: 'Shortlisted', type: 'number' },
     { name: 'offered', label: 'Offered', type: 'number' },
@@ -217,14 +223,14 @@ export const MODULES = [
     { name: 'designation', label: 'Designation', type: 'designation', options: DESIGNATIONS_DISPLAY },
     { name: 'openingType', label: 'Joining Type', type: 'select', options: ['New', 'Replacement'] },
     { name: 'month', label: 'Month', type: 'month' },
-    { name: 'department', label: 'Department', type: 'select', options: DEPARTMENTS },
+    { name: 'department', label: 'Department', type: 'select', optionsFor: departmentOptionsForCompany },
     { name: 'location', label: 'Location', type: 'text' },
     { name: 'joined', label: 'Joined', type: 'number' },
   ]},
   { key: 'separation', label: 'Separation', icon: UserMinus, showTotals: true, wrapHeaders: true, fields: [
     { name: 'employeeName', label: 'Name', type: 'text' },
     { name: 'month', label: 'Month', type: 'month' },
-    { name: 'department', label: 'Department', type: 'select', options: DEPARTMENTS },
+    { name: 'department', label: 'Department', type: 'select', optionsFor: departmentOptionsForCompany },
     { name: 'reason', label: 'Reason', type: 'text' },
     { name: 'mode', label: 'Mode', type: 'text' },
     { name: 'location', label: 'Location', type: 'text' },
@@ -300,7 +306,7 @@ export const MODULES = [
       name: 'department',
       label: 'Department',
       type: 'select',
-      options: DEPARTMENTS
+      optionsFor: departmentOptionsForCompany
     },
     {
       name: 'designation',
@@ -350,7 +356,7 @@ export const MODULES = [
   { key: 'engagement', label: 'Engagement', icon: PartyPopper, showTotals: true, wrapHeaders: true, fields: [
     { name: 'activityName', label: 'Activity', type: 'text' },
     { name: 'date', label: 'Date', type: 'date' },
-    { name: 'department', label: 'Department', type: 'select', options: DEPARTMENTS },
+    { name: 'department', label: 'Department', type: 'select', optionsFor: departmentOptionsForCompany },
     { name: 'location', label: 'Location', type: 'text' },
     { name: 'eligibleEmployees', label: 'Eligible Employees', type: 'number' },
     { name: 'participants', label: 'Participants', type: 'number' },
@@ -375,8 +381,8 @@ export const MODULES = [
 },
   { key: 'attendance', label: 'Attendance', icon: ClipboardList, showTotals: true, wrapHeaders: true, fields: [
     { name: 'month', label: 'Month', type: 'month' },
-    { name: 'department', label: 'Department', type: 'select', options: DEPARTMENTS },
-    { name: 'location', label: 'Office / Location', type: 'select', options: ['Industries', 'Sales Project', 'Head Office (HO)', 'Corporate Office'] },
+    { name: 'department', label: 'Department', type: 'select', optionsFor: departmentOptionsForCompany },
+    { name: 'location', label: 'Office / Location', type: 'select', options: ['Industries', 'Sales Project', 'Head Office (HO)', 'Corporate Office'], optionsFor: (values) => values.company === 'Automat Irrigation' ? ['Irrigation/Haridwar'] : ['Industries', 'Sales Project', 'Head Office (HO)', 'Corporate Office'] },
     { name: 'totalWorkingDays', label: 'Working Days', type: 'number', step: '0.01' },
     { name: 'employeeStrength', label: 'Employee Strength', type: 'number' },
     { name: 'absentDays', label: 'Absent Employee-Days', type: 'number', step: '0.01' },
@@ -386,7 +392,7 @@ export const MODULES = [
   { key: 'usersmgmt', label: 'User Management', icon: Shield, showTotals: true, wrapHeaders: true, fields: [
     { name: 'name', label: 'Name', type: 'text' },
     { name: 'email', label: 'Email', type: 'text' },
-    { name: 'department', label: 'Department', type: 'select', options: DEPARTMENTS },
+    { name: 'department', label: 'Department', type: 'select', optionsFor: departmentOptionsForCompany },
   { name: 'designation', label: 'Designation', type: 'designation', options: DESIGNATIONS_DISPLAY },
     { name: 'company', label: 'Company access', type: 'select', options: COMPANY_OPTIONS.map(({ id, label }) => ({ value: id, label })) },
     { name: 'companiesAccess', label: 'Additional company access', type: 'multiselect', options: COMPANY_OPTIONS.map(({ id, label }) => ({ value: id, label })) },
@@ -569,7 +575,7 @@ export const RECRUITMENT_ANALYSIS_CONFIG = {
     companyField,
     { name: 'candidateName', label: 'Candidate Name', type: 'text' },
     { name: 'position', label: 'Position', type: 'text' },
-    { name: 'department', label: 'Department', type: 'select', options: DEPARTMENTS },
+    { name: 'department', label: 'Department', type: 'select', optionsFor: departmentOptionsForCompany },
     { name: 'location', label: 'Location', type: 'text' },
     { name: 'mrfDate', label: 'MRF Received Date', type: 'date' },
     { name: 'hiringDate', label: 'Hiring Date', type: 'date' },

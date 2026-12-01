@@ -37,11 +37,25 @@ export default function RecordForm({ config, values, setValues, onCancel, onSubm
             const fieldIdentity = `${f.name || ''} ${f.label || ''}`.toLowerCase();
             const isDepartmentField = /department/.test(fieldIdentity) && !/department\s*type/.test(fieldIdentity);
             const isDesignationField = /designation/.test(fieldIdentity);
-            const fieldOptions = f.optionsFor ? f.optionsFor(values) : (f.options || []);
+            const isIrrigationLocationField = f.name === 'location'
+              && values.company === 'Automat Irrigation';
+            const fieldOptions = isIrrigationLocationField
+              ? ['Irrigation/Haridwar']
+              : f.optionsFor ? f.optionsFor(values) : (f.options || []);
             return (
               <div key={f.name} className="record-entry-field">
                 <label className="record-entry-label" style={{ color: C.ink2, fontSize: 11.5 }}>{f.label}</label>
-                {(isDepartmentField && f.type === 'select') || isDesignationField ? (
+                {isIrrigationLocationField ? (
+                  <select
+                    value={values[f.name] || ''}
+                    onChange={(e) => set(f.name, e.target.value)}
+                    className="record-entry-control w-full mt-1 px-2.5 py-1.5 text-sm rounded"
+                    style={{ border: `1px solid ${C.line}` }}
+                  >
+                    <option value="">Select…</option>
+                    {fieldOptions.map((option) => <option key={option} value={option}>{option}</option>)}
+                  </select>
+                ) : (isDepartmentField && f.type === 'select') || isDesignationField ? (
                   <>
                     <input
                       type="text"
