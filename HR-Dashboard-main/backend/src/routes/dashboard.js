@@ -395,7 +395,7 @@ router.get('/', async (req, res) => {
         ) FROM recruitment WHERE ${scoped(perm.recruitment, filters.recruitment)}) AS recruitment,
         (SELECT json_build_object(
           'absent', COALESCE(SUM(absent_days), 0),
-          'available', COALESCE(SUM(employee_strength * total_working_days), 0)
+          'available', COALESCE(SUM(employee_strength) * SUM(total_working_days), 0)
         ) FROM attendance WHERE ${scoped(perm.attendance, filters.attendance)}) AS attendance,
         (SELECT json_build_object(
           'cost', COALESCE(SUM(bill_amount), 0),
@@ -1046,13 +1046,15 @@ router.get('/', async (req, res) => {
       0
     );
 
-    const totalAvailable = attRows.reduce(
-      (sum, r) =>
-        sum +
-        (Number(r.employee_strength) || 0) *
-        (Number(r.total_working_days) || 0),
+    const totalEmployeeStrength = attRows.reduce(
+      (sum, r) => sum + (Number(r.employee_strength) || 0),
       0
     );
+    const totalWorkingDays = attRows.reduce(
+      (sum, r) => sum + (Number(r.total_working_days) || 0),
+      0
+    );
+    const totalAvailable = totalEmployeeStrength * totalWorkingDays;
 
     const absenteeism =
       totalAvailable > 0

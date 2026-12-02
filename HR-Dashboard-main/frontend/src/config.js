@@ -772,7 +772,9 @@ export const COMPUTED = {
         return available > 0 ? ((num(v.absentDays) / available) * 100).toFixed(2) + '%' : '—';
       },
       total: (rows) => {
-        const available = rows.reduce((s, v) => s + num(v.totalWorkingDays) * num(v.employeeStrength), 0);
+        const totalWorkingDays = rows.reduce((s, v) => s + num(v.totalWorkingDays), 0);
+        const totalEmployeeStrength = rows.reduce((s, v) => s + num(v.employeeStrength), 0);
+        const available = totalWorkingDays * totalEmployeeStrength;
         const absent = rows.reduce((s, v) => s + num(v.absentDays), 0);
         return available > 0 ? ((absent / available) * 100).toFixed(2) + '%' : '—';
       },
