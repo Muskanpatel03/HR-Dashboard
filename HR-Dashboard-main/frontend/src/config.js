@@ -103,13 +103,14 @@ export const DEPARTMENTS = [
 ];
 
 export const IRRIGATION_DIRECT_MANPOWER_DEPARTMENTS = [
-  'Assembly', 'Moulding', 'PVC Tube',
+  'Assembly', 'Moulding', 'PVC Tube (Extrusion)', 'Sand Media Filter',
 ];
 
 export const IRRIGATION_INDIRECT_MANPOWER_DEPARTMENTS = [
-  'Accounts', 'Civil', 'Dispatch', 'Export', 'HR & Admin', 'IOT', 'IT', 'Maintenance',
-  'Management', 'NPD', 'Operation', 'PPC', 'Production', 'Project', 'Purchase', 'Quality',
-  'Roto Moulding', 'Sales & Logistic', 'Store', 'Supporting Staff', 'ToolRoom', 'Ware House',
+  'Tool Room', 'Staff', 'Operation/Production', 'QA office worker / Lab worker/PMG', 'Store',
+  'Dispatch', 'Export', 'Warehouse', 'Maintenance', 'Lift Operator', 'Civil', 'NPD', 'Project',
+  'Sales & Logistic', 'Purchase', 'Account', 'Housekeeping', 'Pantry', 'Admin', 'Driver',
+  'Gardner', 'Canteen', 'Naps Supervisor', 'Security',
 ];
 const IRRIGATION_MANPOWER_DEPARTMENTS = [
   'Accounts', 'Assembly', 'Civil', 'Dispatch', 'Export', 'HR & Admin', 'IOT', 'IT',
