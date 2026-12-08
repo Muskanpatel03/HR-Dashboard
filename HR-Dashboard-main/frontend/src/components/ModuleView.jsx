@@ -1751,7 +1751,13 @@ const uploadDoc = async (record, file) => {
             config={config}
             companyId={companyId}
             onClose={() => setShowImport(false)}
-            onImported={load}
+            onImported={(importedMonth) => {
+              if (config.key === 'dailyManpower' && importedMonth) {
+                setDailyMonth(importedMonth);
+                setSelectedDate('');
+              }
+              return load();
+            }}
           />
         </Suspense>
       )}

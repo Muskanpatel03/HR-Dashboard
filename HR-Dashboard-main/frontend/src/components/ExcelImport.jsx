@@ -273,7 +273,10 @@ export default function ExcelImport({ config, companyId, onClose, onImported }) 
         }
       }
       setResult({ imported, failures, attempted: rowsToImport.length });
-      if (imported) await onImported?.();
+      if (imported) {
+        const importedMonth = validRows.find(({ record }) => record.date)?.record.date.slice(0, 7);
+        await onImported?.(importedMonth);
+      }
     } finally {
       setBusy(false); setProgress('');
     }
@@ -355,7 +358,7 @@ export default function ExcelImport({ config, companyId, onClose, onImported }) 
       {progress && <div className="flex gap-1.5 items-center text-sm" style={{ color: C.ink2 }}><LoaderCircle size={15} />{progress}</div>}
       {result && <div className="space-y-2 text-sm" aria-live="polite"><div className="flex gap-1.5 items-center" style={{ color: result.failures.length ? C.rust : C.moss }}><CheckCircle2 size={16} />Imported {result.imported} of {result.attempted ?? rows.length} rows{result.failures.length ? `; ${result.failures.length} failed.` : '.'}</div>{result.failures.length > 0 && <ul className="max-h-28 overflow-auto text-xs" style={{ color: C.rust }}>{result.failures.slice(0, 12).map((failure) => <li key={failure.row}>Row {failure.row}: {failure.message}</li>)}</ul>}</div>}
       <div className="flex gap-2">
-        {rows.length > 0 && !result && <button type="button" onClick={importRows} disabled={busy || !mapping.matched.length || companyRequired || dailyDateRequired || dailyDepartmentRequired} className="px-3 py-2 text-sm rounded" style={{ background: C.steel, color: '#fff', opacity: busy || !mapping.matched.length || companyRequired || dailyDateRequired || dailyDepartmentRequired ? 0.5 : 1 }}>Import {rows.length} rows</button>}
+        {rows.length > 0 && !result && <button type="button" onClick={() => importRows()} disabled={busy || !mapping.matched.length || companyRequired || dailyDateRequired || dailyDepartmentRequired} className="px-3 py-2 text-sm rounded" style={{ background: C.steel, color: '#fff', opacity: busy || !mapping.matched.length || companyRequired || dailyDateRequired || dailyDepartmentRequired ? 0.5 : 1 }}>Import {rows.length} rows</button>}
         {result?.failures.length > 0 && retryableRows.length > 0 && <button type="button" onClick={() => importRows(retryableRows)} disabled={busy} className="px-3 py-2 text-sm rounded" style={{ background: C.steel, color: '#fff' }}>Retry {retryableRows.length} failed rows</button>}
         {result && <button type="button" onClick={onClose} className="px-3 py-2 text-sm rounded" style={{ border: `1px solid ${C.line}`, color: C.ink }}>Done</button>}
         <button type="button" onClick={onClose} disabled={busy} className="px-3 py-2 text-sm rounded" style={{ border: `1px solid ${C.line}`, color: C.ink2 }}>Cancel</button>
