@@ -86,7 +86,9 @@ export default function ManpowerHub({
       const month = date.slice(0, 7);
       const key = `${month}:${record.company}`;
       const current = monthlySnapshots.get(key) || { month, company: record.company, recordedDates: new Set(), productionTotal: 0, nonProductionTotal: 0, total: 0 };
-      const total = (Number(record.dayShift) || 0) + (record.company === 'Smith' ? 0 : (Number(record.nightShift) || 0));
+      const total = record.company === 'Smith'
+        ? (Number(record.present) || 0)
+        : (Number(record.dayShift) || 0) + (Number(record.nightShift) || 0);
       const department = String(record.departmentProduction || '').trim().toLowerCase();
       const irrigationType = record.company === 'Automat Irrigation' ? irrigationManpowerType(record) : null;
       const group = record.company === 'Automat Irrigation'
@@ -124,7 +126,9 @@ export default function ManpowerHub({
       if (selectedDailyDate && date !== selectedDailyDate) return;
       const period = selectedDailyDate ? date : date.slice(0, 7);
       const totals = totalsByPeriod.get(period) || { period, production: 0, nonProduction: 0, total: 0 };
-      const headcount = (Number(record.dayShift) || 0) + (record.company === 'Smith' ? 0 : (Number(record.nightShift) || 0));
+      const headcount = record.company === 'Smith'
+        ? (Number(record.present) || 0)
+        : (Number(record.dayShift) || 0) + (Number(record.nightShift) || 0);
       const department = String(record.departmentProduction || '').trim().toLowerCase();
       if (record.company === 'Automat Irrigation') {
         const type = irrigationManpowerType(record);

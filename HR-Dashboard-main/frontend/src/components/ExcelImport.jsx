@@ -12,9 +12,39 @@ const IMPORT_HEADER_ALIASES = {
   departmentProduction: ['Department', 'Department Name', 'Deptt', 'DEPTT_PRODUCTION', 'DEPTT_NON PRODUCTION'],
   dayShift: ['Shift'],
 };
+const parseClipboardRows = (text) => {
+  const rows = [];
+  let cells = [];
+  let cell = '';
+  let quoted = false;
+  let line = 1;
+  let rowLine = 1;
+  for (let index = 0; index < text.length; index += 1) {
+    const char = text[index];
+    if (char === '"') {
+      if (quoted && text[index + 1] === '"') { cell += '"'; index += 1; }
+      else quoted = !quoted;
+    } else if (char === '\t' && !quoted) {
+      cells.push(cell); cell = '';
+    } else if ((char === '\n' || char === '\r') && !quoted) {
+      if (char === '\r' && text[index + 1] === '\n') index += 1;
+      cells.push(cell);
+      if (cells.some((value) => String(value).trim())) rows.push({ cells, sourceRow: rowLine });
+      cells = []; cell = ''; line += 1; rowLine = line;
+    } else {
+      if (char === '\n') line += 1;
+      cell += char;
+    }
+  }
+  cells.push(cell);
+  if (cells.some((value) => String(value).trim())) rows.push({ cells, sourceRow: rowLine });
+  return rows;
+};
 const toIsoDate = (value, type) => {
   if (value instanceof Date && !Number.isNaN(value.getTime())) {
-    const iso = value.toISOString().slice(0, 10);
+    // Excel dates represent calendar dates; converting through UTC can move
+    // midnight values to the previous day in time zones east of UTC.
+    const iso = `${String(value.getFullYear()).padStart(4, '0')}-${String(value.getMonth() + 1).padStart(2, '0')}-${String(value.getDate()).padStart(2, '0')}`;
     return type === 'month' ? iso.slice(0, 7) : iso;
   }
   if (typeof value === 'number' && (type === 'date' || type === 'month')) {
@@ -34,6 +64,7 @@ export default function ExcelImport({ config, companyId, onClose, onImported }) 
   const [headers, setHeaders] = useState([]);
   const [rows, setRows] = useState([]);
   const [fileName, setFileName] = useState('');
+  const [pasteText, setPasteText] = useState('');
   const [defaultCompany, setDefaultCompany] = useState(companyId && companyId !== 'all' ? companyId : '');
   const [dailyImportDate, setDailyImportDate] = useState('');
   const [dailyImportMonth, setDailyImportMonth] = useState('');
@@ -77,7 +108,7 @@ export default function ExcelImport({ config, companyId, onClose, onImported }) 
         const departmentHeader = sheetHeaders.some((header) => [ 'departmentProduction', ...(IMPORT_HEADER_ALIASES.departmentProduction || []) ].some((alias) => keyFor(alias) === keyFor(header)));
         if (config.key === 'dailyManpower' && !departmentHeader) return null;
         const departmentIndex = sheetHeaders.findIndex((header) => [ 'departmentProduction', ...(IMPORT_HEADER_ALIASES.departmentProduction || []) ].some((alias) => keyFor(alias) === keyFor(header)));
-        const sheetRows = matrix.slice(headerRow + 1).filter((row) => {
+        const sheetRows = matrix.map((row, rowIndex) => ({ row, sourceRow: rowIndex + 1 })).slice(headerRow + 1).filter(({ row }) => {
           if (!row.some((cell) => String(cell ?? '').trim() !== '')) return false;
           if (config.key !== 'dailyManpower' || departmentIndex < 0) return true;
           const departmentValue = keyFor(row[departmentIndex]);
@@ -96,12 +127,13 @@ export default function ExcelImport({ config, companyId, onClose, onImported }) 
       const nextHeaders = [...new Set(parsedSheets.flatMap(({ headers: sheetHeaders }) => sheetHeaders.map(canonicalHeader)))];
       const dataRows = parsedSheets.flatMap(({ sheetName, headers: sheetHeaders, rows: sheetRows }) => {
         const canonicalHeaders = sheetHeaders.map(canonicalHeader);
-        return sheetRows.map((row) => {
+        return sheetRows.map(({ row, sourceRow }) => {
           const mappedRow = nextHeaders.map((header) => {
           const index = canonicalHeaders.indexOf(header);
           return index >= 0 ? row[index] ?? '' : '';
           });
           mappedRow.sourceSheet = sheetName;
+          mappedRow.sourceRow = sourceRow;
           return mappedRow;
         });
       });
@@ -114,7 +146,47 @@ export default function ExcelImport({ config, companyId, onClose, onImported }) 
     }
   };
 
-  const importRows = async () => {
+  const usePastedData = () => {
+    setError(''); setResult(null);
+    try {
+      const parsedRows = parseClipboardRows(pasteText);
+      const matrix = parsedRows.map(({ cells }) => cells);
+      const acceptedHeaders = new Set(config.fields.flatMap((field) => [field.name, field.label, ...(IMPORT_HEADER_ALIASES[field.name] || [])].map(keyFor)));
+      const headerCandidates = matrix.slice(0, 30).map((row, index) => ({
+        index,
+        score: row.reduce((total, cell) => total + (acceptedHeaders.has(keyFor(cell)) ? 1 : 0), 0),
+      }));
+      const bestHeader = headerCandidates.reduce((best, candidate) => candidate.score > best.score ? candidate : best, { index: -1, score: 0 });
+      if (bestHeader.score === 0) throw new Error('Could not find column headings. Copy the spreadsheet including its header row, then paste it here.');
+
+      const sheetHeaders = matrix[bestHeader.index].map((cell) => String(cell ?? '').trim());
+      const departmentAliases = ['departmentProduction', ...(IMPORT_HEADER_ALIASES.departmentProduction || [])].map(keyFor);
+      const departmentIndex = sheetHeaders.findIndex((header) => departmentAliases.includes(keyFor(header)));
+      if (config.key === 'dailyManpower' && departmentIndex < 0) throw new Error('Include a Department column in the copied spreadsheet.');
+      const canonicalHeader = (header) => {
+        const field = config.fields.find((candidate) => [candidate.name, candidate.label, ...(IMPORT_HEADER_ALIASES[candidate.name] || [])].some((alias) => keyFor(alias) === keyFor(header)));
+        return field?.name || header;
+      };
+      const nextHeaders = sheetHeaders.map(canonicalHeader);
+      const dataRows = parsedRows.slice(bestHeader.index + 1).filter(({ cells }) => {
+        if (config.key !== 'dailyManpower' || departmentIndex < 0) return true;
+        const department = keyFor(cells[departmentIndex]);
+        return !['total', 'grandtotal', 'summary', ...departmentAliases].includes(department);
+      }).map(({ cells, sourceRow }) => {
+        const mappedRow = nextHeaders.map((_, index) => cells[index] ?? '');
+        mappedRow.sourceSheet = '';
+        mappedRow.sourceRow = sourceRow;
+        return mappedRow;
+      });
+      if (!dataRows.length) throw new Error('No data rows were found below the column headings.');
+      if (dataRows.length > MAX_ROWS) throw new Error(`This import supports up to ${MAX_ROWS.toLocaleString()} rows at a time.`);
+      setHeaders(nextHeaders); setRows(dataRows); setFileName('Pasted spreadsheet data');
+    } catch (err) {
+      setError(err.message || 'Could not read the pasted spreadsheet data.');
+    }
+  };
+
+  const importRows = async (rowsToImport = rows) => {
     if (config.key === 'usersmgmt') {
       const required = ['name', 'email', 'designation', 'password'];
       const missing = required.filter((name) => !mapping.fields.some((item) => item.field.name === name && item.index >= 0));
@@ -128,36 +200,37 @@ export default function ExcelImport({ config, companyId, onClose, onImported }) 
     const failures = [];
     const validRows = [];
     try {
-      for (let i = 0; i < rows.length; i += 1) {
-        const record = Object.fromEntries(mapping.fields.map(({ field, index }) => [field.name, index >= 0 ? toIsoDate(rows[i][index], field.type) : '']));
-        if (config.key === 'dailyManpower' && !overrideDailyDates && !record.date && dailyImportMonth && /^\d{1,2}$/.test(rows[i].sourceSheet || '')) {
-          const day = Number(rows[i].sourceSheet);
+      for (let i = 0; i < rowsToImport.length; i += 1) {
+        const sourceRow = rowsToImport[i].sourceRow || i + 2;
+        const record = Object.fromEntries(mapping.fields.map(({ field, index }) => [field.name, index >= 0 ? toIsoDate(rowsToImport[i][index], field.type) : '']));
+        if (config.key === 'dailyManpower' && !overrideDailyDates && !record.date && dailyImportMonth && /^\d{1,2}$/.test(rowsToImport[i].sourceSheet || '')) {
+          const day = Number(rowsToImport[i].sourceSheet);
           const date = `${dailyImportMonth}-${String(day).padStart(2, '0')}`;
           const parsed = new Date(`${date}T00:00:00`);
           if (parsed.getFullYear() === Number(dailyImportMonth.slice(0, 4)) && parsed.getMonth() + 1 === Number(dailyImportMonth.slice(5, 7)) && parsed.getDate() === day) record.date = date;
         }
         if (config.key === 'dailyManpower' && dailyImportDate && (overrideDailyDates || !record.date)) record.date = dailyImportDate;
         if (record.company && companyId && companyId !== 'all' && record.company !== companyId) {
-          failures.push({ row: i + 2, message: 'Company differs from the selected company.' });
+          failures.push({ row: sourceRow, message: 'Company differs from the selected company.' });
           continue;
         }
         if (!record.company) record.company = defaultCompany;
         if (config.key === 'dailyManpower' && record.company === 'Smith') record.nightShift = 0;
         if (config.fields.some((field) => field.name === 'company') && !record.company) {
-          failures.push({ row: i + 2, message: 'Company is blank; choose a default company or fill the Company column.' });
+          failures.push({ row: sourceRow, message: 'Company is blank; choose a default company or fill the Company column.' });
           continue;
         }
         if (config.key === 'usersmgmt') {
           const missing = ['name', 'email', 'designation', 'password'].filter((field) => !String(record[field] ?? '').trim());
           if (missing.length) {
-            failures.push({ row: i + 2, message: `Required user fields are blank: ${missing.join(', ')}.` });
+            failures.push({ row: sourceRow, message: `Required user fields are blank: ${missing.join(', ')}.` });
             continue;
           }
         }
         if (config.key === 'dailyManpower') {
           if (!record.date || !record.departmentProduction) {
             const missing = [!record.date && 'Date', !record.departmentProduction && 'Department'].filter(Boolean);
-            failures.push({ row: i + 2, message: `${missing.join(' and ')} missing. Add a matching column or use the Import date picker for missing dates.` });
+            failures.push({ row: sourceRow, message: `${missing.join(' and ')} missing. Add a matching column or use the Import date picker for missing dates.` });
             continue;
           }
           const departmentField = config.fields.find((field) => field.name === 'departmentProduction');
@@ -180,12 +253,12 @@ export default function ExcelImport({ config, companyId, onClose, onImported }) 
             if (validTypes.includes(suppliedType)) {
               record.departmentProduction = String(record.departmentProduction).trim();
             } else {
-              failures.push({ row: i + 2, message: 'Custom departments need a Department Type value so manpower is counted in the correct group.' });
+              failures.push({ row: sourceRow, message: `Department "${String(record.departmentProduction).trim()}" is not configured for ${record.company}. If this is Smith data, select Smith as the company before importing.` });
               continue;
             }
           }
         }
-        validRows.push({ row: i + 2, record });
+        validRows.push({ row: sourceRow, record });
       }
       for (let start = 0; start < validRows.length; start += BATCH_SIZE) {
         const batch = validRows.slice(start, start + BATCH_SIZE);
@@ -199,7 +272,7 @@ export default function ExcelImport({ config, companyId, onClose, onImported }) 
           batch.forEach(({ row }) => failures.push({ row, message }));
         }
       }
-      setResult({ imported, failures });
+      setResult({ imported, failures, attempted: rowsToImport.length });
       if (imported) await onImported?.();
     } finally {
       setBusy(false); setProgress('');
@@ -214,6 +287,9 @@ export default function ExcelImport({ config, companyId, onClose, onImported }) 
   const dailyDateRequired = config.key === 'dailyManpower' && dailyDateMissing && !dailyImportDate && !numberedSheetDatesAvailable;
   const dailyDepartmentMapped = mapping.fields.some((item) => item.field.name === 'departmentProduction' && item.index >= 0);
   const dailyDepartmentRequired = config.key === 'dailyManpower' && !dailyDepartmentMapped;
+  const retryableRows = result?.failures?.length
+    ? rows.filter((row, index) => result.failures.some((failure) => failure.row === (row.sourceRow || index + 2)))
+    : [];
 
   return (
     <section className="rounded p-4 space-y-3" style={{ background: C.card, border: `1px solid ${C.line}` }}>
@@ -252,6 +328,22 @@ export default function ExcelImport({ config, companyId, onClose, onImported }) 
         )}
       </div>
       {fileName && <div className="text-xs" style={{ color: C.ink2 }}>{fileName} · {rows.length} data rows · {mapping.matched.length} matched fields · {mapping.ignored.length} ignored columns</div>}
+      <details className="rounded p-3" style={{ border: `1px solid ${C.line}`, background: C.paper }}>
+        <summary className="cursor-pointer text-sm font-medium" style={{ color: C.ink }}>Or paste copied spreadsheet cells</summary>
+        <div className="mt-2 space-y-2">
+          <p className="text-xs" style={{ color: C.ink2 }}>Copy cells including the column headings from Excel, then paste them below. Tabs and rows will be mapped like an uploaded workbook.</p>
+          <textarea
+            value={pasteText}
+            onChange={(event) => setPasteText(event.target.value)}
+            disabled={busy}
+            rows={5}
+            placeholder="Paste spreadsheet cells here…"
+            className="block w-full rounded p-2 text-xs"
+            style={{ border: `1px solid ${C.line}`, color: C.ink, resize: 'vertical' }}
+          />
+          <button type="button" onClick={usePastedData} disabled={busy || !pasteText.trim()} className="px-3 py-2 text-sm rounded" style={{ background: C.steel, color: '#fff', opacity: busy || !pasteText.trim() ? 0.5 : 1 }}>Load pasted data</button>
+        </div>
+      </details>
       {!!previewFields.length && (
         <div className="flex flex-wrap gap-1.5">{previewFields.map(({ field }) => <span key={field.name} className="px-2 py-1 rounded text-xs" style={{ background: C.navyWash, color: C.ink }}>{field.label}</span>)}</div>
       )}
@@ -261,9 +353,10 @@ export default function ExcelImport({ config, companyId, onClose, onImported }) 
       {dailyDepartmentRequired && rows.length > 0 && <div className="text-xs" style={{ color: C.rust }}>Add a Department column. Accepted headings include Department, Deptt, DEPTT_PRODUCTION, and DEPTT_NON PRODUCTION.</div>}
       {error && <div className="flex gap-1.5 items-center text-sm" style={{ color: C.rust }}><AlertCircle size={15} />{error}</div>}
       {progress && <div className="flex gap-1.5 items-center text-sm" style={{ color: C.ink2 }}><LoaderCircle size={15} />{progress}</div>}
-      {result && <div className="space-y-2 text-sm" aria-live="polite"><div className="flex gap-1.5 items-center" style={{ color: result.failures.length ? C.rust : C.moss }}><CheckCircle2 size={16} />Imported {result.imported} of {rows.length} rows{result.failures.length ? `; ${result.failures.length} failed.` : '.'}</div>{result.failures.length > 0 && <ul className="max-h-28 overflow-auto text-xs" style={{ color: C.rust }}>{result.failures.slice(0, 12).map((failure) => <li key={failure.row}>Row {failure.row}: {failure.message}</li>)}</ul>}</div>}
+      {result && <div className="space-y-2 text-sm" aria-live="polite"><div className="flex gap-1.5 items-center" style={{ color: result.failures.length ? C.rust : C.moss }}><CheckCircle2 size={16} />Imported {result.imported} of {result.attempted ?? rows.length} rows{result.failures.length ? `; ${result.failures.length} failed.` : '.'}</div>{result.failures.length > 0 && <ul className="max-h-28 overflow-auto text-xs" style={{ color: C.rust }}>{result.failures.slice(0, 12).map((failure) => <li key={failure.row}>Row {failure.row}: {failure.message}</li>)}</ul>}</div>}
       <div className="flex gap-2">
         {rows.length > 0 && !result && <button type="button" onClick={importRows} disabled={busy || !mapping.matched.length || companyRequired || dailyDateRequired || dailyDepartmentRequired} className="px-3 py-2 text-sm rounded" style={{ background: C.steel, color: '#fff', opacity: busy || !mapping.matched.length || companyRequired || dailyDateRequired || dailyDepartmentRequired ? 0.5 : 1 }}>Import {rows.length} rows</button>}
+        {result?.failures.length > 0 && retryableRows.length > 0 && <button type="button" onClick={() => importRows(retryableRows)} disabled={busy} className="px-3 py-2 text-sm rounded" style={{ background: C.steel, color: '#fff' }}>Retry {retryableRows.length} failed rows</button>}
         {result && <button type="button" onClick={onClose} className="px-3 py-2 text-sm rounded" style={{ border: `1px solid ${C.line}`, color: C.ink }}>Done</button>}
         <button type="button" onClick={onClose} disabled={busy} className="px-3 py-2 text-sm rounded" style={{ border: `1px solid ${C.line}`, color: C.ink2 }}>Cancel</button>
       </div>

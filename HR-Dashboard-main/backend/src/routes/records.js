@@ -91,6 +91,17 @@ function normalizeValue(val, type, unit) {
   return val;
 }
 
+function importDatabaseError(error) {
+  if (error.code === '23505') return 'A record with that unique value already exists.';
+  if (error.code === '23502') return `A required value is missing${error.column ? ` (${error.column})` : ''}.`;
+  if (error.code === '23503') return `A referenced value is invalid${error.column ? ` (${error.column})` : ''}.`;
+  if (error.code === '23514') return `A database validation rule rejected this row${error.constraint ? ` (${error.constraint})` : ''}.`;
+  if (error.code === '22P02') return `A value has the wrong format${error.column ? ` (${error.column})` : ''}.`;
+  if (error.code === '22003') return `A number is outside the allowed range${error.column ? ` (${error.column})` : ''}.`;
+  if (error.code === '22007' || error.code === '22008') return 'The date is invalid or outside the supported range.';
+  return `The database rejected this row${error.code ? ` (${error.code})` : ''}.`;
+}
+
 function decimalFieldError(moduleKey, conf, body) {
   for (const column of conf.columns) {
     if (!['number', 'decimal'].includes(column.type)) continue;
@@ -319,7 +330,14 @@ router.post('/:module/import-batch', async (req, res) => {
         imported += 1;
       } catch (error) {
         await client.query('ROLLBACK TO SAVEPOINT import_row');
-        failures.push({ index, message: error.code === '23505' ? 'A record with that unique value already exists.' : 'Import failed for this row.' });
+        console.error('Import row rejected', {
+          module: moduleKey,
+          code: error.code || 'unknown',
+          constraint: error.constraint,
+          column: error.column,
+          message: error.message,
+        });
+        failures.push({ index, message: importDatabaseError(error) });
       }
     }
     await client.query('COMMIT');
