@@ -353,6 +353,19 @@ async function ensureCurrentSchema() {
   END IF;
 END $$`,
 
+'ALTER TABLE compliances_agreements ADD COLUMN IF NOT EXISTS month TEXT',
+'ALTER TABLE compliances_agreements ADD COLUMN IF NOT EXISTS submission_target_date DATE',
+'ALTER TABLE compliances_agreements ADD COLUMN IF NOT EXISTS submission_date DATE',
+'ALTER TABLE compliances_agreements ADD COLUMN IF NOT EXISTS status TEXT',
+`CREATE TABLE IF NOT EXISTS compliance_agreement_documents (
+   compliance_id INTEGER PRIMARY KEY REFERENCES compliances_agreements(id) ON DELETE CASCADE,
+   file_name TEXT NOT NULL,
+   file_size INTEGER NOT NULL,
+   content BYTEA NOT NULL,
+   uploaded_by TEXT,
+   uploaded_at TIMESTAMPTZ NOT NULL DEFAULT now()
+ )`,
+
 // RENEWAL REMINDER INDEXES
 `CREATE INDEX IF NOT EXISTS idx_licenses_company_renewal
  ON licenses (company, renewal_date)`,

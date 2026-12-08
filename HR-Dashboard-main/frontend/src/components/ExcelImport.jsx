@@ -73,6 +73,17 @@ export default function ExcelImport({ config, companyId, onClose, onImported }) 
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState('');
   const [result, setResult] = useState(null);
+  const isIrrigationCompliance = config.key === 'Compliances/Agreements' && companyId === 'Automat Irrigation';
+
+  const downloadIrrigationComplianceTemplate = () => {
+    const worksheet = XLSX.utils.aoa_to_sheet([[
+      'Company', 'Compliance Name/Agreements', 'Month', 'Submission Target Date',
+      'Submission Date', 'Renewal Date', 'Status', 'Remarks',
+    ]]);
+    const workbook = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(workbook, worksheet, 'Compliances');
+    XLSX.writeFile(workbook, 'Irrigation-Compliances-Import-Template.xlsx');
+  };
 
   const mapping = useMemo(() => {
     const used = new Set();
@@ -302,6 +313,14 @@ export default function ExcelImport({ config, companyId, onClose, onImported }) 
       </div>
       <p className="text-xs" style={{ color: C.ink2 }}>{config.key === 'dailyManpower' ? 'All worksheets with a Department column are combined. For numbered day tabs such as 01-31, choose the month below so each tab becomes that date. Put one department record per row.' : 'The first worksheet is used.'} Dates in the sheet are kept unless you choose a date below and select "Use this date for every row." The selected date also fills blank or missing dates. Imports support up to {MAX_ROWS.toLocaleString()} rows and are sent in batches.</p>
       <div className="flex flex-wrap items-end gap-3">
+        {isIrrigationCompliance && (
+          <div className="space-y-1">
+            <button type="button" onClick={downloadIrrigationComplianceTemplate} disabled={busy} className="px-3 py-2 text-sm rounded" style={{ border: `1px solid ${C.line}`, color: C.ink }}>
+              Download Irrigation template
+            </button>
+            <div className="text-xs" style={{ color: C.ink2 }}>Use one compliance per row with the headings in the downloaded template.</div>
+          </div>
+        )}
         <label className="text-xs space-y-1" style={{ color: C.ink2 }}>Excel file (.xlsx, .xls, .xlsm)
           <input type="file" accept=".xlsx,.xls,.xlsm" onChange={chooseFile} disabled={busy} className="block mt-1 text-sm" />
         </label>
@@ -331,7 +350,7 @@ export default function ExcelImport({ config, companyId, onClose, onImported }) 
         )}
       </div>
       {fileName && <div className="text-xs" style={{ color: C.ink2 }}>{fileName} · {rows.length} data rows · {mapping.matched.length} matched fields · {mapping.ignored.length} ignored columns</div>}
-      <details className="rounded p-3" style={{ border: `1px solid ${C.line}`, background: C.paper }}>
+      <details open={isIrrigationCompliance} className="rounded p-3" style={{ border: `1px solid ${C.line}`, background: C.paper }}>
         <summary className="cursor-pointer text-sm font-medium" style={{ color: C.ink }}>Or paste copied spreadsheet cells</summary>
         <div className="mt-2 space-y-2">
           <p className="text-xs" style={{ color: C.ink2 }}>Copy cells including the column headings from Excel, then paste them below. Tabs and rows will be mapped like an uploaded workbook.</p>

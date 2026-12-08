@@ -847,9 +847,15 @@ export default function ModuleView({
   // ==========================================================
 
   const loadDocs = useCallback(async () => {
-    if (config.key !== "separation" && config.key !== "license") return;
+    const irrigationCompliance = config.key === 'Compliances/Agreements' && companyId === 'Automat Irrigation';
+    if (config.key !== "separation" && config.key !== "license" && !irrigationCompliance) {
+      setDocs({});
+      return;
+    }
     try {
-      const endpoint = config.key === "license" ? "/license/documents" : "/separation/documents";
+      const endpoint = config.key === "license"
+        ? "/license/documents"
+        : irrigationCompliance ? "/compliances/documents" : "/separation/documents";
       const { data } = await api.get(endpoint);
       const map = {};
       (data.documents || []).forEach((doc) => { map[doc.recordId] = doc; });
@@ -857,7 +863,7 @@ export default function ModuleView({
     } catch {
       // the document column simply shows no files if this fails
     }
-  }, [config.key]);
+  }, [config.key, companyId]);
 
   useEffect(() => {
     loadDocs();
@@ -868,23 +874,29 @@ const uploadDoc = async (record, file) => {
   if (!file) return;
 
   const isLicense = config.key === "license";
+  const isIrrigationCompliance = config.key === 'Compliances/Agreements' && companyId === 'Automat Irrigation';
 
   // Legal Documents: PDF only
-  if (
+  if (!isIrrigationCompliance && (
     file.type !== "application/pdf" &&
     !/\.pdf$/i.test(file.name)
-  ) {
+  )) {
     alert("Please upload a PDF file only.");
     return;
   }
 
-  const maxSize = isLicense
+  if (isIrrigationCompliance && !/\.(pdf|jpg|jpeg|png|webp|doc|docx)$/i.test(file.name)) {
+    alert('Allowed agreement files: PDF, JPG, PNG, WEBP, DOC, DOCX.');
+    return;
+  }
+
+  const maxSize = isLicense || isIrrigationCompliance
     ? 10 * 1024 * 1024
     : 5 * 1024 * 1024;
 
   if (file.size > maxSize) {
     alert(
-      `PDF size must be ${isLicense ? "10 MB" : "5 MB"} or smaller.`
+      `File size must be ${maxSize / (1024 * 1024)} MB or smaller.`
     );
     return;
   }
@@ -894,11 +906,13 @@ const uploadDoc = async (record, file) => {
   try {
     const endpoint = isLicense
       ? `/license/${record.id}/document`
-      : `/separation/${record.id}/document`;
+      : isIrrigationCompliance
+        ? `/compliances/${record.id}/document`
+        : `/separation/${record.id}/document`;
 
     await api.put(endpoint, file, {
       headers: {
-        "Content-Type": "application/pdf",
+        "Content-Type": file.type || "application/octet-stream",
         "X-File-Name": encodeURIComponent(file.name),
       },
     });
@@ -915,9 +929,12 @@ const uploadDoc = async (record, file) => {
   const viewDoc = async (record) => {
     const tab = window.open("", "_blank");
     try {
+      const isIrrigationCompliance = config.key === 'Compliances/Agreements' && companyId === 'Automat Irrigation';
       const endpoint = config.key === "license"
         ? `/license/${record.id}/document`
-        : `/separation/${record.id}/document`;
+        : isIrrigationCompliance
+          ? `/compliances/${record.id}/document`
+          : `/separation/${record.id}/document`;
       const res = await api.get(endpoint, { responseType: "blob" });
       const url = URL.createObjectURL(new Blob([res.data], { type: res.headers["content-type"] || "application/octet-stream" }));
       if (tab) tab.location.href = url;
@@ -933,9 +950,12 @@ const uploadDoc = async (record, file) => {
     if (!window.confirm("Remove the document from this record?")) return;
     setDocBusyId(record.id);
     try {
+      const isIrrigationCompliance = config.key === 'Compliances/Agreements' && companyId === 'Automat Irrigation';
       const endpoint = config.key === "license"
         ? `/license/${record.id}/document`
-        : `/separation/${record.id}/document`;
+        : isIrrigationCompliance
+          ? `/compliances/${record.id}/document`
+          : `/separation/${record.id}/document`;
       await api.delete(endpoint);
       await loadDocs();
     } catch (err) {
@@ -997,6 +1017,7 @@ const uploadDoc = async (record, file) => {
   // ==========================================================
 
   const submit = async (addAnother = false) => {
+    const isIrrigationCompliance = config.key === 'Compliances/Agreements' && companyId === 'Automat Irrigation';
     try {
       let savedRecord;
       
@@ -1030,10 +1051,12 @@ const uploadDoc = async (record, file) => {
         try {
           const endpoint = config.key === "license"
             ? `/license/${savedRecord.id}/document`
-            : `/separation/${savedRecord.id}/document`;
+            : isIrrigationCompliance
+              ? `/compliances/${savedRecord.id}/document`
+              : `/separation/${savedRecord.id}/document`;
           await api.put(endpoint, pendingDoc.file, {
             headers: {
-              "Content-Type": "application/pdf",
+              "Content-Type": pendingDoc.file.type || "application/octet-stream",
               "X-File-Name": encodeURIComponent(pendingDoc.file.name),
             },
           });
@@ -1041,7 +1064,9 @@ const uploadDoc = async (record, file) => {
         } catch (uploadError) {
           alert(
             uploadError.response?.data?.error ||
-              "Record saved, but the PDF upload failed. Use 'Attach PDF' in the table to try again."
+              (isIrrigationCompliance
+                ? "Record saved, but the agreement upload failed. Use 'Attach agreement' in the table to try again."
+                : "Record saved, but the PDF upload failed. Use 'Attach PDF' in the table to try again.")
           );
         }
       }
@@ -1372,7 +1397,21 @@ const uploadDoc = async (record, file) => {
       }
     : {};
 
-  const visibleFields = config.fields
+  const moduleViewConfig = useMemo(() => {
+    if (config.key !== 'Compliances/Agreements') return config;
+    const irrigationCompany = companyId === 'Automat Irrigation';
+    const irrigationOnlyFields = new Set(['month', 'submissionTargetDate', 'submissionDate', 'status']);
+    const fields = config.fields
+      .filter((field) => irrigationCompany
+        ? field.name !== 'description'
+        : !irrigationOnlyFields.has(field.name))
+      .map((field) => irrigationCompany && field.name === 'complianceName'
+        ? { ...field, label: 'Compliance Name/Agreements' }
+        : field);
+    return { ...config, fields };
+  }, [config, companyId]);
+
+  const visibleFields = moduleViewConfig.fields
     .filter((field) => field.type !== "password")
     .map((field) => {
       if (config.key === 'manpower' && companyId === 'Automat Irrigation' && field.name === 'department') {
@@ -1400,7 +1439,7 @@ const uploadDoc = async (record, file) => {
   // Rolled-up rows aren't single DB records, so edit/delete only in Monthly view
   const canEditRows = editable && (!periodField || period === "Monthly");
   const canBulk = canDelete && (!periodField || period === "Monthly");
-  const showPdfColumn = (config.key === "separation" && period === "Monthly") || config.key === "license";
+  const showPdfColumn = (config.key === "separation" && period === "Monthly") || config.key === "license" || (config.key === 'Compliances/Agreements' && companyId === 'Automat Irrigation');
   const canAttach = editable || creatable;
   // ==========================================================
   // COLUMN GROUPS
@@ -1748,7 +1787,7 @@ const uploadDoc = async (record, file) => {
       {showImport && creatable && (
         <Suspense fallback={null}>
           <ExcelImport
-            config={config}
+            config={moduleViewConfig}
             companyId={companyId}
             onClose={() => setShowImport(false)}
             onImported={(importedMonth) => {
@@ -1853,7 +1892,7 @@ const uploadDoc = async (record, file) => {
 
       {showForm && (
         <RecordForm
-          config={config}
+          config={moduleViewConfig}
           values={formValues}
           setValues={setFormValues}
           onCancel={closeForm}
@@ -1862,7 +1901,10 @@ const uploadDoc = async (record, file) => {
           isEdit={!!editingId}
           pendingDoc={pendingDoc}
           onPendingDoc={(file) => setPendingDoc(file ? { file } : null)}
-          docSupport={(config.key === "license" || config.key === "separation") && !editingId}
+          docSupport={(config.key === "license" || config.key === "separation" || (config.key === 'Compliances/Agreements' && companyId === 'Automat Irrigation')) && !editingId}
+          docAccept={config.key === 'Compliances/Agreements' && companyId === 'Automat Irrigation' ? '.pdf,.jpg,.jpeg,.png,.webp,.doc,.docx' : 'application/pdf,.pdf'}
+          docLabel={config.key === 'Compliances/Agreements' && companyId === 'Automat Irrigation' ? 'Agreement file' : 'Legal document (PDF)'}
+          docButtonLabel={config.key === 'Compliances/Agreements' && companyId === 'Automat Irrigation' ? 'Attach agreement' : 'Attach PDF'}
           docBusy={!!docBusyId}
         />
       )}
@@ -2072,7 +2114,7 @@ const uploadDoc = async (record, file) => {
                           className="text-left px-3 py-2 font-medium nowrap-cell align-bottom"
                           style={{ color: C.ink, fontSize: 11.5, minWidth: 110 }}
                         >
-                          {config.key === "license" ? "View Document" : "PDF"}
+                          {config.key === "license" ? "View Document" : config.key === 'Compliances/Agreements' ? "Agreement File" : "PDF"}
                         </th>
                       )}
 
@@ -2239,10 +2281,13 @@ const uploadDoc = async (record, file) => {
 
                             {showPdfColumn && (() => {
                               const isLicense = config.key === "license";
-                              const acceptTypes = "application/pdf,.pdf";
-const attachLabel = "Attach PDF";
-const replaceTitle = "Replace PDF";
-const removeTitle = "Remove PDF";
+                              const isIrrigationCompliance = config.key === 'Compliances/Agreements' && companyId === 'Automat Irrigation';
+                              const acceptTypes = isIrrigationCompliance
+                                ? ".pdf,.jpg,.jpeg,.png,.webp,.doc,.docx"
+                                : "application/pdf,.pdf";
+                              const attachLabel = isIrrigationCompliance ? "Attach agreement" : "Attach PDF";
+                              const replaceTitle = isIrrigationCompliance ? "Replace agreement file" : "Replace PDF";
+                              const removeTitle = isIrrigationCompliance ? "Remove agreement file" : "Remove PDF";
                               return (
                               <td className="px-3 py-2 nowrap-cell">
                                 {docs[record.id] ? (

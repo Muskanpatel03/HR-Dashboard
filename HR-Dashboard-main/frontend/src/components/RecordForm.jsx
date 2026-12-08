@@ -2,7 +2,7 @@ import React from 'react';
 import { X, FileText, Paperclip } from 'lucide-react';
 import { C, FONT_HEAD, FONT_MONO, COMPUTED } from '../config';
 
-export default function RecordForm({ config, values, setValues, onCancel, onSubmit, onSubmitAndNew, isEdit, pendingDoc, onPendingDoc, docSupport, docBusy }) {
+export default function RecordForm({ config, values, setValues, onCancel, onSubmit, onSubmitAndNew, isEdit, pendingDoc, onPendingDoc, docSupport, docBusy, docAccept = 'application/pdf,.pdf', docLabel = 'Legal document (PDF)', docButtonLabel = 'Attach PDF' }) {
   const set = (name, val, resetOnChange = []) => setValues((prev) => {
     const next = { ...prev, [name]: val };
     resetOnChange.forEach((fieldName) => { next[fieldName] = ''; });
@@ -184,7 +184,7 @@ export default function RecordForm({ config, values, setValues, onCancel, onSubm
 
       {docSupport && (
         <div className="mt-4 pt-4 flex items-center gap-2 flex-wrap" style={{ borderTop: `1px dashed ${C.line}` }}>
-          <div style={{ color: C.ink2, fontSize: 11.5 }}>Legal document (PDF):</div>
+          <div style={{ color: C.ink2, fontSize: 11.5 }}>{docLabel}:</div>
           <label
             className="flex items-center gap-1.5 px-3 py-1.5 text-xs rounded"
             style={{
@@ -194,10 +194,10 @@ export default function RecordForm({ config, values, setValues, onCancel, onSubm
             }}
           >
             <Paperclip size={13} />
-            {pendingDoc ? 'Choose different file' : 'Attach PDF'}
+            {pendingDoc ? 'Choose different file' : docButtonLabel}
             <input
               type="file"
-              accept="application/pdf,.pdf"
+              accept={docAccept}
               hidden
               disabled={docBusy}
               onChange={(event) => {

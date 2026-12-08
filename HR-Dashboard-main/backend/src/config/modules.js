@@ -754,11 +754,15 @@ compliances: {
       db: "description",
       type: "text",
     },
+    { js: "month", db: "month", type: "text" },
+    { js: "submissionTargetDate", db: "submission_target_date", type: "date" },
+    { js: "submissionDate", db: "submission_date", type: "date" },
     {
       js: "renewalDate",
       db: "renewal_date",
       type: "date",
     },
+    { js: "status", db: "status", type: "text" },
     {
       js: "remarks",
       db: "remarks",

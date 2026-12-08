@@ -444,11 +444,15 @@ export const MODULES = [
       label: 'Description',
       type: 'text',
     },
+    { name: 'month', label: 'Month', type: 'text' },
+    { name: 'submissionTargetDate', label: 'Submission Target Date', type: 'date' },
+    { name: 'submissionDate', label: 'Submission Date', type: 'date' },
     {
       name: 'renewalDate',
       label: 'Renewal Date',
       type: 'date',
     },
+    { name: 'status', label: 'Status', type: 'text' },
     {
       name: 'remarks',
       label: 'Remarks',
