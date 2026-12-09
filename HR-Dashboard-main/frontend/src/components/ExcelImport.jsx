@@ -2,7 +2,7 @@ import React, { useMemo, useState } from 'react';
 import * as XLSX from 'xlsx';
 import { AlertCircle, CheckCircle2, FileSpreadsheet, LoaderCircle, X } from 'lucide-react';
 import api from '../api';
-import { C, COMPANY_OPTIONS, apiModuleKey } from '../config';
+import { C, COMPANY_OPTIONS, IRRIGATION_DIRECT_MANPOWER_DEPARTMENTS, IRRIGATION_INDIRECT_MANPOWER_DEPARTMENTS, apiModuleKey } from '../config';
 
 const MAX_ROWS = 20000;
 const BATCH_SIZE = 100;
@@ -245,6 +245,30 @@ export default function ExcelImport({ config, companyId, onClose, onImported }) 
             continue;
           }
           const departmentField = config.fields.find((field) => field.name === 'departmentProduction');
+          if (record.company === 'Automat Irrigation') {
+            const departmentKey = keyFor(record.departmentProduction);
+            const direct = IRRIGATION_DIRECT_MANPOWER_DEPARTMENTS.find((department) => keyFor(department) === departmentKey);
+            const indirect = IRRIGATION_INDIRECT_MANPOWER_DEPARTMENTS.find((department) => keyFor(department) === departmentKey);
+            const suppliedType = keyFor(record.departmentType);
+            if (direct) {
+              record.departmentProduction = direct;
+              record.departmentType = 'Direct Manpower';
+            } else if (indirect) {
+              record.departmentProduction = indirect;
+              record.departmentType = 'IN-Direct Manpower';
+            } else if (['directmanpower', 'direct'].includes(suppliedType)) {
+              record.departmentType = 'Direct Manpower';
+              record.departmentProduction = String(record.departmentProduction).trim();
+            } else if (['indirectmanpower', 'indirect'].includes(suppliedType)) {
+              record.departmentType = 'IN-Direct Manpower';
+              record.departmentProduction = String(record.departmentProduction).trim();
+            } else {
+              failures.push({ row: sourceRow, message: `Department "${String(record.departmentProduction).trim()}" is not configured for Automat Irrigation. Include a valid department or a Direct/Indirect Manpower type.` });
+              continue;
+            }
+            validRows.push({ row: sourceRow, record });
+            continue;
+          }
           const production = departmentField.optionsFor({ company: record.company, departmentType: 'Production' });
           const nonProduction = departmentField.optionsFor({ company: record.company, departmentType: 'Non-Production' });
           const normalizedDepartment = keyFor(record.departmentProduction);

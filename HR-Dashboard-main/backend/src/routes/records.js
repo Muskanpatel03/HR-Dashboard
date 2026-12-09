@@ -534,6 +534,45 @@ router.put('/:module/:id', async (req, res) => {
   }
 });
 // Bulk delete: POST /api/:module/bulk-delete  { ids: [1,2,3] }
+router.post('/:module/delete-by-date', async (req, res) => {
+  const moduleKey = backendModuleKey(req.params.module);
+  const conf = MODULES[moduleKey];
+  if (moduleKey !== 'dailyManpower' || !conf) return res.status(404).json({ error: 'Date deletion is only available for daily manpower' });
+  if (!canDelete(req.user.role, permissionModuleKey(moduleKey))) return res.status(403).json({ error: 'Not permitted to delete records here' });
+  const date = String(req.body?.date || '');
+  const company = req.body?.company;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(`${date}T00:00:00Z`))) {
+    return res.status(400).json({ error: 'Choose a valid date.' });
+  }
+  if (company && !ALL_COMPANY_IDS.includes(company)) return res.status(400).json({ error: 'Invalid company' });
+  if (company && !canAccessCompany(req.user, company)) return res.status(403).json({ error: 'Not permitted to access this company' });
+
+  const client = await pool.connect();
+  try {
+    const columns = columnsFor(moduleKey, conf);
+    const values = [date, company ? [company] : getRoleCompanies(req.user)];
+    await client.query('BEGIN');
+    const existing = await client.query(
+      `SELECT id, ${columns.map((column) => column.db).join(', ')} FROM ${conf.table} WHERE date = $1 AND company = ANY($2::text[])`,
+      values
+    );
+    if (existing.rows.length) {
+      await client.query(`DELETE FROM ${conf.table} WHERE id = ANY($1::bigint[])`, [existing.rows.map((row) => row.id)]);
+      for (const row of existing.rows) {
+        await logAudit(client, { user: req.user, moduleKey, action: 'Deleted', detail: summarize(row, columns), company: row.company || null });
+      }
+    }
+    await client.query('COMMIT');
+    res.json({ success: true, deleted: existing.rows.length });
+  } catch (error) {
+    await client.query('ROLLBACK');
+    console.error(error);
+    res.status(500).json({ error: 'Failed to delete daily manpower for this date' });
+  } finally {
+    client.release();
+  }
+});
+
 router.post('/:module/bulk-delete', async (req, res) => {
   const moduleKey = backendModuleKey(req.params.module);
   const conf = MODULES[moduleKey];

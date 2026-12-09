@@ -46,15 +46,20 @@ export default function RecordForm({ config, values, setValues, onCancel, onSubm
               <div key={f.name} className="record-entry-field">
                 <label className="record-entry-label" style={{ color: C.ink2, fontSize: 11.5 }}>{f.label}</label>
                 {isIrrigationLocationField ? (
-                  <select
+                  <>
+                  <input
+                    type="text"
                     value={values[f.name] || ''}
                     onChange={(e) => set(f.name, e.target.value)}
+                    list={`custom-options-${config.key}-${f.name}`}
                     className="record-entry-control w-full mt-1 px-2.5 py-1.5 text-sm rounded"
                     style={{ border: `1px solid ${C.line}` }}
-                  >
-                    <option value="">Select…</option>
-                    {fieldOptions.map((option) => <option key={option} value={option}>{option}</option>)}
-                  </select>
+                    placeholder="Choose or type a location"
+                  />
+                  <datalist id={`custom-options-${config.key}-${f.name}`}>
+                    {fieldOptions.map((option) => <option key={option} value={option} />)}
+                  </datalist>
+                  </>
                 ) : (isDepartmentField && f.type === 'select') || isDesignationField ? (
                   <>
                     <input

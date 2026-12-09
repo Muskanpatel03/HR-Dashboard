@@ -1822,11 +1822,38 @@ const uploadDoc = async (record, file) => {
                 {selectedDate ? `Showing ${filtered.length} records for ${formatDate(selectedDate)}` : "Choose a date to see all of that day's records"}
               </div>
             </div>
-            {selectedDate && (
-              <button type="button" onClick={() => setSelectedDate("")} className="daily-manpower-all-dates">
-                All dates
-              </button>
-            )}
+            <div className="flex items-center gap-2">
+              {selectedDate && canDelete && (
+                <button
+                  type="button"
+                  className="daily-manpower-all-dates"
+                  style={{ color: C.rust }}
+                  onClick={async () => {
+                    const scope = companyId && companyId !== 'all' ? ` for ${companyId}` : ' across your accessible companies';
+                    if (!window.confirm(`Delete all daily manpower records for ${formatDate(selectedDate)}${scope}? This cannot be undone.`)) return;
+                    try {
+                      const response = await api.post(`/${apiModuleKey(config.key)}/delete-by-date`, {
+                        date: selectedDate,
+                        ...(companyId && companyId !== 'all' ? { company: companyId } : {}),
+                      });
+                      setSelectedDate('');
+                      setSelectedIds(new Set());
+                      await load();
+                      alert(`Deleted ${response.data.deleted} daily manpower record${response.data.deleted === 1 ? '' : 's'}.`);
+                    } catch (err) {
+                      alert(err.response?.data?.error || 'Could not delete daily manpower for this date.');
+                    }
+                  }}
+                >
+                  <Trash2 size={14} /> Delete date
+                </button>
+              )}
+              {selectedDate && (
+                <button type="button" onClick={() => setSelectedDate("")} className="daily-manpower-all-dates">
+                  All dates
+                </button>
+              )}
+            </div>
           </div>
           <div className="daily-manpower-date-grid">
             {visibleDailyManpowerDates.map(({ date, count }) => {
@@ -1935,6 +1962,17 @@ const uploadDoc = async (record, file) => {
               ? displayRows.filter((record) => {
                   if (group.companyFilter === 'Smith' && record.company !== 'Smith') return false;
                   if (group.companyFilter === 'nonSmith' && record.company === 'Smith') return false;
+                  if (config.key === 'dailyManpower' && groupCompany === 'Automat Irrigation') {
+                    const department = String(record.departmentProduction || '').trim().toLowerCase();
+                    const belongsToGroup = group.filterValue === 'Direct Manpower'
+                      ? IRRIGATION_DIRECT_MANPOWER_DEPARTMENTS.some((name) => name.toLowerCase() === department)
+                      : IRRIGATION_INDIRECT_MANPOWER_DEPARTMENTS.some((name) => name.toLowerCase() === department);
+                    if (belongsToGroup) return true;
+                    if (record.departmentType === 'Direct Manpower' || record.departmentType === 'IN-Direct Manpower') {
+                      return record.departmentType === group.filterValue;
+                    }
+                    return false;
+                  }
                   const value = record[group.filterField];
                   if (value) return value === group.filterValue;
                   const departments = groupCompany === 'Automat Irrigation'
