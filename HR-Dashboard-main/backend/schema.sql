@@ -379,6 +379,7 @@ CREATE TABLE IF NOT EXISTS attendance (
   employee_strength INTEGER,
   absent_days NUMERIC(10,2),
   leave_days NUMERIC(10,2),
+  remarks TEXT,
   created_at TIMESTAMPTZ DEFAULT now(),
   updated_at TIMESTAMPTZ DEFAULT now()
 );
@@ -389,6 +390,7 @@ ALTER TABLE attendance ADD COLUMN IF NOT EXISTS total_working_days NUMERIC(10,2)
 ALTER TABLE attendance ADD COLUMN IF NOT EXISTS employee_strength INTEGER;
 ALTER TABLE attendance ADD COLUMN IF NOT EXISTS absent_days NUMERIC(10,2);
 ALTER TABLE attendance ADD COLUMN IF NOT EXISTS leave_days NUMERIC(10,2);
+ALTER TABLE attendance ADD COLUMN IF NOT EXISTS remarks TEXT;
 ALTER TABLE attendance ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ DEFAULT now();
 ALTER TABLE attendance ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ DEFAULT now();
 DO $$ BEGIN

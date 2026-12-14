@@ -380,7 +380,7 @@ export const MODULES = [
     { name: 'remarks', label: 'Remarks', type: 'text' },
   ],
 },
-  { key: 'attendance', label: 'Attendance', icon: ClipboardList, showTotals: true, wrapHeaders: true, fields: [
+  { key: 'attendance', label: 'Attendance', icon: ClipboardList, showTotals: true, wrapHeaders: true, computedAfterField: 'leave', fields: [
     { name: 'month', label: 'Month', type: 'month' },
     { name: 'department', label: 'Department', type: 'select', optionsFor: departmentOptionsForCompany },
     { name: 'location', label: 'Office / Location', type: 'select', options: ['Industries', 'Sales Project', 'Head Office (HO)', 'Corporate Office'], optionsFor: (values) => values.company === 'Automat Irrigation' ? ['Irrigation/Haridwar'] : ['Industries', 'Sales Project', 'Head Office (HO)', 'Corporate Office'] },
@@ -388,6 +388,7 @@ export const MODULES = [
     { name: 'employeeStrength', label: 'Employee Strength', type: 'number' },
     { name: 'absentDays', label: 'Absent Employee-Days', type: 'number', step: '0.01' },
     { name: 'leave', label: 'Leave Days', type: 'number', step: '0.01' },
+    { name: 'remarks', label: 'Remarks', type: 'text' },
   ]},
   
   { key: 'usersmgmt', label: 'User Management', icon: Shield, showTotals: true, wrapHeaders: true, fields: [

@@ -172,7 +172,10 @@ body.table-align-right .operation-matrix-table td input {
 }
 
 .module-record-table .module-record-table-heading th {
-  background: var(--app-surface-strong);
+  background: #4c2b83;
+  color: #ffffff !important;
+  border-color: #3e216f;
+  box-shadow: inset 0 -1px #3e216f;
 }
 
 .module-record-table td {

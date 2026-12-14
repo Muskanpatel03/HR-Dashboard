@@ -660,6 +660,11 @@ const MODULES = {
         db: "leave_days",
         type: "decimal",
       },
+      {
+        js: "remarks",
+        db: "remarks",
+        type: "text",
+      },
     ],
   },
 

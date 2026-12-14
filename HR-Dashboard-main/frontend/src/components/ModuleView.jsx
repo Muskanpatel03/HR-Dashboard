@@ -382,13 +382,21 @@ function downloadCSV(
   computedFields,
   rows
 ) {
+  const attendanceRemarksLast =
+    moduleKey === "attendance" &&
+    visibleFields.some((field) => field.name === "remarks");
+  const csvVisibleFields = attendanceRemarksLast
+    ? [
+        ...visibleFields.filter((field) => field.name !== "remarks"),
+        ...computedFields,
+        ...visibleFields.filter((field) => field.name === "remarks"),
+      ]
+    : [
+        ...visibleFields,
+        ...computedFields,
+      ];
   const headers = [
-    ...visibleFields.map(
-      (field) => field.label
-    ),
-    ...computedFields.map(
-      (field) => field.label
-    ),
+    ...csvVisibleFields.map((field) => field.label),
   ];
 
   const lines = [
@@ -396,20 +404,16 @@ function downloadCSV(
   ];
 
   rows.forEach((record) => {
-    const values = [
-      ...visibleFields.map((field) => {
-        const value =
-          field.type === "date"
+    const values = csvVisibleFields.map((field) => {
+      const value =
+        field.compute
+          ? field.compute(record)
+          : field.type === "date"
             ? formatDate(record[field.name])
             : record[field.name];
 
-        return csvEscape(value);
-      }),
-
-      ...computedFields.map((field) =>
-        csvEscape(field.compute(record))
-      ),
-    ];
+      return csvEscape(value);
+    });
 
     lines.push(values.join(","));
   });
