@@ -651,6 +651,11 @@ const MODULES = {
         type: "number",
       },
       {
+        js: "presentManDays",
+        db: "present_man_days",
+        type: "decimal",
+      },
+      {
         js: "absentDays",
         db: "absent_days",
         type: "decimal",

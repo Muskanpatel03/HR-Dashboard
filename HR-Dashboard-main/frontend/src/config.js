@@ -383,9 +383,10 @@ export const MODULES = [
   { key: 'attendance', label: 'Attendance', icon: ClipboardList, showTotals: true, wrapHeaders: true, computedAfterField: 'leave', fields: [
     { name: 'month', label: 'Month', type: 'month' },
     { name: 'department', label: 'Department', type: 'select', optionsFor: departmentOptionsForCompany },
-    { name: 'location', label: 'Office / Location', type: 'select', options: ['Industries', 'Sales Project', 'Head Office (HO)', 'Corporate Office'], optionsFor: (values) => values.company === 'Automat Irrigation' ? ['Irrigation/Haridwar'] : ['Industries', 'Sales Project', 'Head Office (HO)', 'Corporate Office'] },
+    { name: 'location', label: 'Office / Location', type: 'select', options: ['Industries', 'Sales Project', 'Head Office (HO)', 'Corporate Office'], optionsFor: (values) => values.company === 'Automat Irrigation' ? ['Irrigation/Haridwar'] : values.company === 'Smith' ? ['Industries', 'Sales Project', 'Head Office (HO)', 'Corporate Office', 'Mohan Nagar'] : ['Industries', 'Sales Project', 'Head Office (HO)', 'Corporate Office'] },
     { name: 'totalWorkingDays', label: 'Working Days', type: 'number', step: '0.01' },
     { name: 'employeeStrength', label: 'Employee Strength', type: 'number' },
+    { name: 'presentManDays', label: 'Present Man Days', type: 'number', step: '0.01' },
     { name: 'absentDays', label: 'Absent Employee-Days', type: 'number', step: '0.01' },
     { name: 'leave', label: 'Leave Days', type: 'number', step: '0.01' },
     { name: 'remarks', label: 'Remarks', type: 'text' },
@@ -770,6 +771,13 @@ export const COMPUTED = {
   ],
 
   attendance: [
+    {
+      name: 'totalManDays',
+      label: 'Total Man Days',
+      afterField: 'employeeStrength',
+      compute: (v) => (num(v.totalWorkingDays) * num(v.employeeStrength)).toLocaleString('en-IN'),
+      total: (rows) => rows.reduce((sum, v) => sum + num(v.totalWorkingDays) * num(v.employeeStrength), 0).toLocaleString('en-IN'),
+    },
     {
       name: 'absenteeismPct',
       label: 'Absenteeism %',

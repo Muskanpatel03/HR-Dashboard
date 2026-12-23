@@ -377,6 +377,7 @@ CREATE TABLE IF NOT EXISTS attendance (
   location TEXT,
   total_working_days NUMERIC(10,2),
   employee_strength INTEGER,
+  present_man_days NUMERIC(10,2),
   absent_days NUMERIC(10,2),
   leave_days NUMERIC(10,2),
   remarks TEXT,
@@ -388,6 +389,7 @@ ALTER TABLE attendance ADD COLUMN IF NOT EXISTS department TEXT;
 ALTER TABLE attendance ADD COLUMN IF NOT EXISTS location TEXT;
 ALTER TABLE attendance ADD COLUMN IF NOT EXISTS total_working_days NUMERIC(10,2);
 ALTER TABLE attendance ADD COLUMN IF NOT EXISTS employee_strength INTEGER;
+ALTER TABLE attendance ADD COLUMN IF NOT EXISTS present_man_days NUMERIC(10,2);
 ALTER TABLE attendance ADD COLUMN IF NOT EXISTS absent_days NUMERIC(10,2);
 ALTER TABLE attendance ADD COLUMN IF NOT EXISTS leave_days NUMERIC(10,2);
 ALTER TABLE attendance ADD COLUMN IF NOT EXISTS remarks TEXT;
@@ -404,6 +406,10 @@ DO $$ BEGIN
              absent_days::numeric <> round(absent_days::numeric, 2)
              OR abs(absent_days::numeric) > 99999999.99
            ))
+       OR (present_man_days IS NOT NULL AND (
+             present_man_days::numeric <> round(present_man_days::numeric, 2)
+             OR abs(present_man_days::numeric) > 99999999.99
+           ))
        OR (leave_days IS NOT NULL AND (
              leave_days::numeric <> round(leave_days::numeric, 2)
              OR abs(leave_days::numeric) > 99999999.99
@@ -414,6 +420,7 @@ DO $$ BEGIN
 END;
 $$;
 ALTER TABLE attendance ALTER COLUMN total_working_days TYPE NUMERIC(10,2) USING total_working_days::NUMERIC(10,2);
+ALTER TABLE attendance ALTER COLUMN present_man_days TYPE NUMERIC(10,2) USING present_man_days::NUMERIC(10,2);
 ALTER TABLE attendance ALTER COLUMN absent_days TYPE NUMERIC(10,2) USING absent_days::NUMERIC(10,2);
 ALTER TABLE attendance ALTER COLUMN leave_days TYPE NUMERIC(10,2) USING leave_days::NUMERIC(10,2);
 CREATE TABLE IF NOT EXISTS training (

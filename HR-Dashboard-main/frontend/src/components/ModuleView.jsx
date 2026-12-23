@@ -1402,6 +1402,12 @@ const uploadDoc = async (record, file) => {
     : {};
 
   const moduleViewConfig = useMemo(() => {
+    if (config.key === 'attendance') {
+      const fields = companyId === 'Smith'
+        ? config.fields
+        : config.fields.filter((field) => field.name !== 'presentManDays');
+      return { ...config, fields };
+    }
     if (config.key !== 'Compliances/Agreements') return config;
     const irrigationCompany = companyId === 'Automat Irrigation';
     const irrigationOnlyFields = new Set(['month', 'submissionTargetDate', 'submissionDate', 'status']);
@@ -1955,7 +1961,9 @@ const uploadDoc = async (record, file) => {
             const showComputed = isLast || config.key === "dailyManpower";
             const groupComputedFields = config.key === 'dailyManpower' && group.companyFilter === 'Smith'
               ? computedFields.filter((computed) => computed.name !== 'total')
-              : computedFields;
+              : config.key === 'attendance' && companyId !== 'Smith'
+                ? computedFields.filter((computed) => !['totalManDays', 'presentManDays'].includes(computed.name))
+                : computedFields;
             const groupCompany = group.companyFilter === 'nonSmith'
               ? 'nonSmith'
               : group.companyFilter || companyId;
@@ -2114,7 +2122,7 @@ const uploadDoc = async (record, file) => {
                               ? sort.dir === "asc" ? " ▲" : " ▼"
                               : ""}
                           </th>
-                          {showComputed && groupComputedFields.filter(() => computedAfterField === field.name).map((computed) => (
+                          {showComputed && groupComputedFields.filter((computed) => (computed.afterField || computedAfterField) === field.name).map((computed) => (
                             <th key={computed.name} style={{ color: C.steel, fontSize: 11.5, minWidth: 110 }} className="text-left px-3 py-2 font-medium whitespace-normal break-words leading-tight align-bottom">
                               {computed.label}
                             </th>
@@ -2282,7 +2290,7 @@ const uploadDoc = async (record, file) => {
                                         ? fmtMoney(record[f.name])
                                         : record[f.name] || "—"}
                                 </td>
-                                {showComputed && groupComputedFields.filter(() => computedAfterField === f.name).map((computed) => (
+                                {showComputed && groupComputedFields.filter((computed) => (computed.afterField || computedAfterField) === f.name).map((computed) => (
                                   <td key={computed.name} className="px-3 py-2 nowrap-cell" style={{ fontFamily: FONT_MONO, color: C.steel, minWidth: 110 }}>
                                     {record.__preset ? "" : computed.compute(record)}
                                   </td>
@@ -2478,7 +2486,7 @@ const uploadDoc = async (record, file) => {
                                         : groupRows.reduce((sum, record) => sum + (Number(record[field.name]) || 0), 0).toLocaleString("en-IN", { maximumFractionDigits: 2 })
                                     : ""}
                               </td>
-                              {showComputed && groupComputedFields.filter(() => computedAfterField === field.name).map((computed) => (
+                              {showComputed && groupComputedFields.filter((computed) => (computed.afterField || computedAfterField) === field.name).map((computed) => (
                                 <td key={computed.name} className="px-3 py-2 nowrap-cell" style={{ fontFamily: FONT_MONO, color: C.steel }}>
                                   {computed.total ? computed.total(groupRows) : ""}
                                 </td>

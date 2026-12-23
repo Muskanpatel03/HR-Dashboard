@@ -10,7 +10,9 @@ export default function RecordForm({ config, values, setValues, onCancel, onSubm
   });
   const computedFields = config.key === 'dailyManpower' && values.company === 'Smith'
     ? []
-    : COMPUTED[config.key] || [];
+    : config.key === 'attendance' && values.company === 'Smith'
+      ? (COMPUTED.attendance || []).filter((computed) => !['totalManDays', 'presentManDays'].includes(computed.name))
+      : COMPUTED[config.key] || [];
 
   // The usersmgmt Designation field is a combobox — a text input with a
   // datalist, so the user can pick a listed designation OR type their own.
@@ -43,7 +45,8 @@ export default function RecordForm({ config, values, setValues, onCancel, onSubm
               ? ['Irrigation/Haridwar']
               : f.optionsFor ? f.optionsFor(values) : (f.options || []);
             return (
-              <div key={f.name} className="record-entry-field">
+              <React.Fragment key={f.name}>
+              <div className="record-entry-field">
                 <label className="record-entry-label" style={{ color: C.ink2, fontSize: 11.5 }}>{f.label}</label>
                 {isIrrigationLocationField ? (
                   <>
@@ -161,6 +164,17 @@ export default function RecordForm({ config, values, setValues, onCancel, onSubm
                   />
                 )}
               </div>
+              {config.key === 'attendance' && values.company === 'Smith' && f.name === 'employeeStrength' && (
+                (COMPUTED.attendance || []).filter((computed) => computed.name === 'totalManDays').map((computed) => (
+                  <div key={computed.name} className="record-entry-field">
+                    <label className="record-entry-label" style={{ color: C.ink2, fontSize: 11.5 }}>{computed.label}</label>
+                    <div className="record-entry-control w-full mt-1 px-2.5 py-1.5 text-sm rounded" style={{ border: `1px solid ${C.line}`, color: C.steel, fontFamily: FONT_MONO }}>
+                      {computed.compute(values)}
+                    </div>
+                  </div>
+                ))
+              )}
+              </React.Fragment>
             );
           })}
       </div>
